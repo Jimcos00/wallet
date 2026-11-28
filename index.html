@@ -156,8 +156,8 @@ textarea.inp{resize:vertical;line-height:1.5}
 .c-hero{grid-column:span 5;grid-row:span 2}
 .c-stat{grid-column:span 2}
 .c-ascii{grid-column:span 3;grid-row:span 2}
-.c-chart{grid-column:span 7}
-.c-budget{grid-column:span 5}
+.c-chart{grid-column:span 6}
+.c-budget{grid-column:span 6}
 .c-recent{grid-column:span 5}
 .c-up{grid-column:span 4}
 .c-loans{grid-column:1/-1}
@@ -266,6 +266,25 @@ textarea.inp{resize:vertical;line-height:1.5}
 .track{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
 .cat b{text-align:right;font-variant-numeric:tabular-nums}
+.cats2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 26px;margin-top:18px}
+.cats2 h4{margin:0 0 2px;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cats2 h4 small{font-weight:700;font-variant-numeric:tabular-nums}
+.cats2 .cat{grid-template-columns:minmax(0,1fr) minmax(40px,.8fr) auto;gap:10px}
+.cat.ex .track i{background:linear-gradient(90deg,var(--ce1),var(--ce2))}
+.cat.in .track i{background:linear-gradient(90deg,var(--ci1),var(--ci2))}
+.newsdot{position:absolute;right:5px;top:5px;min-width:9px;height:9px;border-radius:99px;background:#ff6b8a;box-shadow:0 0 0 2px var(--bg,#1a1530),0 0 10px #ff6b8a;animation:pulse 1.6s ease-in-out infinite}
+.bellbtn.ring svg{animation:ring 1.2s var(--ease) 1s 2;transform-origin:50% 10%}
+@keyframes ring{0%,100%{transform:rotate(0)}15%{transform:rotate(14deg)}30%{transform:rotate(-12deg)}45%{transform:rotate(8deg)}60%{transform:rotate(-5deg)}75%{transform:rotate(2deg)}}
+.news{display:flex;flex-direction:column;gap:12px;max-height:min(62vh,560px);overflow:auto;margin:0 -4px;padding:0 4px}
+.news .nw{padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid var(--line-soft)}
+.news .nw.new{border-color:rgba(255,107,138,.45);background:rgba(255,107,138,.08)}
+.news .nw b{display:flex;align-items:center;gap:8px;font-size:14.5px}
+.news .nw .tag{font-size:10.5px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:99px;background:#ff6b8a;color:#fff}
+.news .nw small{color:var(--faint);font-size:12px}
+.news ul{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--muted)}
+.oldchk{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:14px;background:rgba(255,173,92,.08);border:1px solid rgba(255,173,92,.3);font-size:13px;line-height:1.45;cursor:pointer;margin:0 0 14px}
+.oldchk input{accent-color:var(--loan);width:18px;height:18px;flex:none;margin:1px 0 0}
+.oldchk small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .meter{height:12px;border-radius:99px;background:rgba(0,0,0,.18);overflow:hidden;margin:14px 0 10px;box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
 .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px;box-shadow:0 0 16px rgba(var(--acc-rgb),.6)}
 
@@ -491,6 +510,7 @@ main.enter .track i,main.enter .meter i,main.enter .split i{animation:fillx 1.1s
   .side{display:none}
   .bento{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .c-hero,.c-ascii,.c-chart,.c-budget,.c-recent,.c-up,.c-notes,.c-today{grid-column:1/-1}
+  .cats2{grid-template-columns:1fr;gap:14px}
   .today-list{grid-template-columns:1fr}
   .cal-day{border-radius:11px;font-size:13px}
   .c-stat{grid-column:span 1}
@@ -599,6 +619,7 @@ const I = {
   cal:'<rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
   next:'<path d="M9 6l6 6-6 6"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   spark:'<path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
   palette:'<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.4-1.9-.4-1.1.3-2.1 1.5-2.1H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
@@ -668,7 +689,7 @@ function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.accounts) return Object.assign(blank(), d); } catch(e){}
   return blank();
 }
-const APP_VER = 7;
+const APP_VER = 8;
 const COLLS = ['accounts','tx','subs','notes','events','cats'];
 let snap = new Map();
 const recJson = (r) => JSON.stringify(Object.assign({}, r, {_u:0}));
@@ -834,7 +855,7 @@ function balance(accId){
   const a = accById(accId); if(!a) return 0;
   let b = a.initial||0;
   for (const t of S.tx){
-    if (t.type==='expense' && t.accountId===accId) b -= t.amount;
+    if (t.type==='expense' && t.accountId===accId){ if (!t.opening) b -= t.amount; }
     else if (t.type==='income' && t.accountId===accId) b += t.amount;
     else if (t.type==='transfer'){ if (t.accountId===accId) b -= t.amount; if (t.toAccountId===accId) b += t.amount; }
   }
@@ -971,7 +992,7 @@ function vDash(){
   const net = inc - spent;
   if (!S.accounts.length) return `
     <div class="top rise"><div><h1>${greet()} 👋</h1><p>Ξεκίνα προσθέτοντας τους λογαριασμούς σου: μετρητά, Revolut, Eurobank, Wise…</p></div>
-    <div class="row"><button class="iconbtn" data-act="sync" title="Συγχρονισμός" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('cloud')}<i class="syncdot abs" data-sync-dot data-state="${Sync.state}"></i></button><button class="iconbtn aibtn" data-act="ai" title="Γρήγορη καταχώρηση (Ctrl+K)" style="width:42px;height:42px;border-radius:50%">${svg('spark')}</button><button class="iconbtn" data-act="theme" title="Αλλαγή θέματος" style="width:42px;height:42px;border-radius:50%">${svg('palette')}</button></div></div>
+    <div class="row"><button class="iconbtn" data-act="sync" title="Συγχρονισμός" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('cloud')}<i class="syncdot abs" data-sync-dot data-state="${Sync.state}"></i></button><button class="iconbtn aibtn" data-act="ai" title="Γρήγορη καταχώρηση (Ctrl+K)" style="width:42px;height:42px;border-radius:50%">${svg('spark')}</button><button class="iconbtn bellbtn${newsUnseen()?' ring':''}" data-act="news" title="Τι νέο" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('bell')}${newsUnseen()?'<i class="newsdot" data-news-dot></i>':''}</button><button class="iconbtn" data-act="theme" title="Αλλαγή θέματος" style="width:42px;height:42px;border-radius:50%">${svg('palette')}</button></div></div>
     <div class="glass card hero rise" style="max-width:600px;min-height:260px"><i class="orb"></i>
       <h3>Γρήγορη αρχή</h3>
       <div class="field" style="max-width:320px;margin:6px 0 4px"><label>Πώς σε λένε;</label><input class="inp" id="firstName" placeholder="Το όνομά σου" value="${esc(S.settings.name||'')}" autocomplete="given-name"></div>
@@ -985,7 +1006,7 @@ function vDash(){
   return `
   <div class="top rise">
     <div><h1>${greet()}${S.settings.name?', <span data-act="rename" style="cursor:pointer">'+esc(S.settings.name)+'</span>':''}</h1><p>${new Date().toLocaleDateString('el-GR',{weekday:'long',day:'numeric',month:'long'})} · ${(()=>{ const n = eventsOn(today()).filter(e=>!isDone(e,today())).length; return n ? `έχεις <b style="color:var(--text)">${n}</b> πράγμα${n===1?'':'τα'} να κάνεις σήμερα` : 'δες πού βρίσκονται τα χρήματά σου'; })()}</p></div>
-    <div class="row"><button class="iconbtn" data-act="sync" title="Συγχρονισμός" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('cloud')}<i class="syncdot abs" data-sync-dot data-state="${Sync.state}"></i></button><button class="iconbtn aibtn" data-act="ai" title="Γρήγορη καταχώρηση (Ctrl+K)" style="width:42px;height:42px;border-radius:50%">${svg('spark')}</button><button class="iconbtn" data-act="theme" title="Αλλαγή θέματος" style="width:42px;height:42px;border-radius:50%">${svg('palette')}</button><button class="btn hide-m" data-act="newTx" data-type="income">${svg('down')}Έσοδο</button><button class="btn primary hide-m" data-act="newTx">${svg('plus')}Νέο έξοδο</button></div>
+    <div class="row"><button class="iconbtn" data-act="sync" title="Συγχρονισμός" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('cloud')}<i class="syncdot abs" data-sync-dot data-state="${Sync.state}"></i></button><button class="iconbtn aibtn" data-act="ai" title="Γρήγορη καταχώρηση (Ctrl+K)" style="width:42px;height:42px;border-radius:50%">${svg('spark')}</button><button class="iconbtn bellbtn${newsUnseen()?' ring':''}" data-act="news" title="Τι νέο" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('bell')}${newsUnseen()?'<i class="newsdot" data-news-dot></i>':''}</button><button class="iconbtn" data-act="theme" title="Αλλαγή θέματος" style="width:42px;height:42px;border-radius:50%">${svg('palette')}</button><button class="btn hide-m" data-act="newTx" data-type="income">${svg('down')}Έσοδο</button><button class="btn primary hide-m" data-act="newTx">${svg('plus')}Νέο έξοδο</button></div>
   </div>
   <div class="bento">
     ${todayCard()}
@@ -1019,8 +1040,10 @@ function vDash(){
       <div class="between" style="font-size:13px"><b>${fmt(spent)}</b><span class="muted">από ${fmt(budget)}</span></div>
       <p class="faint" style="font-size:12px;margin:8px 0 0">${spent>budget?'Ξεπέρασες το όριο κατά '+fmt(spent-budget):'Απομένουν '+fmt(budget-spent)}</p>`
       : `<p class="muted" style="font-size:13px;margin:6px 0 12px">Βάλε ένα όριο για να βλέπεις πόσα σου μένουν κάθε μήνα.</p><button class="btn sm" data-act="budget">Ορισμός ορίου</button>`}
-      <h3 style="margin-top:20px">Κατηγορίες μήνα</h3>
-      ${catBreakdown(mk)}
+      <div class="cats2">
+        <div><h4>Πού ξόδεψα <small style="color:var(--ce2)">−${fmt(spent)}</small></h4>${catBreakdown(mk,'expense')}</div>
+        <div><h4>Από πού ήρθαν <small style="color:var(--ci2)">+${fmt(inc)}</small></h4>${catBreakdown(mk,'income')}</div>
+      </div>
     </section>
     <section class="glass card c-recent rise">
       <h3>Τελευταίες κινήσεις <button class="btn sm ghost" data-go="tx">Όλες</button></h3>
@@ -1092,13 +1115,13 @@ function chartTip(hit, ev){
 function chartTipHide(wrap){ if (!wrap) return; wrap.querySelector('.ctip')?.classList.remove('show'); wrap.querySelectorAll('.b.on').forEach(b=>b.classList.remove('on')); }
 document.addEventListener('pointerover', e=>{ const h = e.target.closest && e.target.closest('.chart .hit'); if (h) chartTip(h, e); });
 document.addEventListener('pointerout', e=>{ const h = e.target.closest && e.target.closest('.chart .hit'); if (h && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.chart .hit'))) chartTipHide(h.closest('.chartwrap')); });
-function catBreakdown(mk){
+function catBreakdown(mk, type='expense'){
   const m = {};
-  S.tx.filter(t=>t.type==='expense'&&!isLoanish(t)&&monthKey(t.date)===mk).forEach(t=>{ m[t.category||'Άλλο']=(m[t.category||'Άλλο']||0)+t.amount; });
+  S.tx.filter(t=>t.type===type&&!isLoanish(t)&&monthKey(t.date)===mk).forEach(t=>{ m[t.category||'Άλλο']=(m[t.category||'Άλλο']||0)+t.amount; });
   const arr = Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  if (!arr.length) return '<p class="faint" style="font-size:13px">Τίποτα ακόμα αυτόν τον μήνα</p>';
+  if (!arr.length) return `<p class="faint" style="font-size:13px">${type==='income'?'Κανένα έσοδο':'Τίποτα'} ακόμα αυτόν τον μήνα</p>`;
   const max = arr[0][1];
-  return arr.map(([c,v])=>`<div class="cat"><span>${catIcon(c)} ${esc(c)}</span><div class="track"><i style="width:${v/max*100}%"></i></div><b>${fmt(v)}</b></div>`).join('');
+  return arr.map(([c,v])=>`<div class="cat ${type==='income'?'in':'ex'}"><span title="${esc(c)}">${catIcon(c)} ${esc(c)}</span><div class="track"><i style="width:${v/max*100}%"></i></div><b>${fmt(v)}</b></div>`).join('');
 }
 function loansCard(){
   const L = openLoans(); if (!L.length) return '';
@@ -1109,6 +1132,51 @@ function loansCard(){
       <div class="t"><b>${esc(who)}</b><small>${ls.map(l=>`${fmtDate(l.date)}${loanBack(l)?` · έδωσε πίσω ${fmt(loanBack(l))}`:''}`).join('<br>')}</small></div>
       <div class="loanr"><b>${fmt(ls.reduce((s,l)=>s+loanLeft(l),0))}</b><button class="btn sm" data-act="repay" data-id="${ls[0].id}">${svg('down')}Επιστροφή</button></div></div>`).join('')}</div></section>`;
 }
+/* ---------- Τι νέο (bell) ---------- */
+const CHANGELOG = [
+  {id:11, date:'2026-11-28', title:'Έσοδα ανά κατηγορία, παλιά δανεικά και καμπανάκι', items:[
+    'Στην αρχική βλέπεις πλέον δίπλα-δίπλα «Πού ξόδεψα» και «Από πού ήρθαν» τα λεφτά του μήνα.',
+    'Δανεικά από πριν την εφαρμογή: τσέκαρε «Παλιά δανεικά» και μετράνε σε αυτά που σου χρωστάνε χωρίς να αφαιρεθούν από τα λεφτά σου. Και από το chat: «παλιά δανεικά 70 θείος».',
+    'Αυτό εδώ το καμπανάκι 🔔: κάθε φορά που προστίθεται κάτι καινούργιο θα το βλέπεις εδώ.']},
+  {id:10, date:'2026-11-24', title:'Δανεικά', items:[
+    'Νέα επιλογή «Δανεικά» στις κινήσεις: γράφεις σε ποιον τα έδωσες και φαίνονται δίπλα στο σύνολο με πορτοκαλί (+…).',
+    'Κουμπί «Επιστροφή» όταν σου τα δώσουν πίσω, ολόκληρα ή λίγα-λίγα.',
+    'Δουλεύει και από το chat: «δανεικά 50 στη μαμά», «μου τα έδωσε πίσω η μαμά 20».']},
+  {id:9, date:'2026-11-18', title:'Γρήγορη καταχώρηση με chat ✨', items:[
+    'Πάτα το ✨ (ή Ctrl+K) και γράψε όπως μιλάς: «σήμερα γυμναστήριο 7-9», «έξοδο 5€ 4all φαγητό», «έσοδο δρομολόγιο +130€».',
+    'Όσο γράφεις σου δείχνει από πριν σε ποια κατηγορία και λογαριασμό θα μπει.',
+    'Δικές σου κατηγορίες εσόδων και εξόδων, με δικό τους emoji.']},
+  {id:8, date:'2026-11-08', title:'Ώρες, emoji και συγχρονισμός', items:[
+    'Νέο ρολόι για τις ώρες στην ατζέντα, που δουλεύει σωστά και στο κινητό.',
+    'Στην κατηγορία «Άλλο» διαλέγεις δικό σου emoji (🍺, 🎁, 🐶…).',
+    'Πιο καθαρό παράθυρο συγχρονισμού.']},
+  {id:7, date:'2026-11-07', title:'Γράφημα και projects', items:[
+    'Στο γράφημα διαλέγεις 3, 6, 12 μήνες ή ολόκληρη χρονιά, και βλέπεις +/− περνώντας από πάνω.',
+    'Τα zip στα projects ανοίγουν σαν κανονικά sites, και σε νέα καρτέλα.']},
+  {id:6, date:'2026-11-05', title:'Ατζέντα και συγχρονισμός', items:[
+    'Ημερολόγιο με εργασίες, χρώματα, επαναλήψεις και εργασίες που περνάνε τα μεσάνυχτα.',
+    'Κρυπτογραφημένος συγχρονισμός ανάμεσα σε υπολογιστή και κινητό.']},
+];
+const NEWS_KEY = 'spyr.news.v1';
+const newsSeen = () => { try { return +localStorage.getItem(NEWS_KEY) || 0; } catch(e){ return CHANGELOG[0].id; } };
+const newsMark = () => { try { localStorage.setItem(NEWS_KEY, CHANGELOG[0].id); } catch(e){} };
+const newsUnseen = () => CHANGELOG.filter(n=>n.id>newsSeen()).length;
+function formNews(){
+  const seen = newsSeen();
+  openModal(`<h2>Τι νέο 🔔</h2><p class="muted" style="margin-top:-6px;font-size:13px">Ό,τι καινούργιο μπαίνει στην εφαρμογή.</p>
+    <div class="news">${CHANGELOG.map(n=>`<div class="nw${n.id>seen?' new':''}"><b>${n.id>seen?'<span class="tag">ΝΕΟ</span>':''}${esc(n.title)}</b><small>${fmtDate(n.date)}</small>
+      <ul>${n.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>
+    <div class="actions"><button type="button" class="btn primary" onclick="closeModal()">Εντάξει</button></div>`, ()=>{});
+  newsMark();
+  document.querySelectorAll('[data-news-dot]').forEach(d=>d.remove());
+  document.querySelectorAll('.bellbtn.ring').forEach(b=>b.classList.remove('ring'));
+}
+function newsBoot(){
+  let had = null; try { had = localStorage.getItem(NEWS_KEY); } catch(e){ return; }
+  // brand-new user: nothing to announce
+  if (had==null && !S.accounts.length && !S.tx.length){ newsMark(); return; }
+  if (newsUnseen()) setTimeout(()=>toast('🔔 Νέα ενημέρωση! Δες τι άλλαξε στο καμπανάκι'), 1400);
+}
 function sortTx(a,b){ return b.date.localeCompare(a.date) || (b.created||0)-(a.created||0); }
 function txIcon(t){
   if (t.loan || t.loanId) return `<div class="emo">🤝</div>`;
@@ -1118,10 +1186,10 @@ function txIcon(t){
 }
 function txRow(t, compact){
   const a = accById(t.accountId), to = accById(t.toAccountId);
-  const sign = t.type==='income'?'+':t.type==='expense'?'−':'';
+  const sign = t.opening?'':t.type==='income'?'+':t.type==='expense'?'−':'';
   const cls = t.type==='income'?'pos':t.type==='expense'?'neg':'';
   const title = t.type==='transfer' ? `${esc(a?.name||'?')} → ${esc(to?.name||'?')}` : t.loan ? `Δανεικά σε ${esc(t.place||'—')}` : esc(t.place||t.category||'Χωρίς περιγραφή');
-  const sub = t.type==='transfer' ? 'Μεταφορά' : t.loan ? `<span style="color:var(--loan)">Δανεικά${loanLeft(t)>0?` · χρωστάει ${fmt(loanLeft(t))}`:' · εξοφλήθηκε ✓'}</span> · ${esc(a?.name||'—')}` : t.loanId ? `<span style="color:var(--loan)">Επιστροφή δανεικών</span> · ${esc(a?.name||'—')}` : `${esc(t.category||'')} · ${esc(a?.name||'—')}`;
+  const sub = t.type==='transfer' ? 'Μεταφορά' : t.loan ? `<span style="color:var(--loan)">${t.opening?'Παλιά δανεικά':'Δανεικά'}${loanLeft(t)>0?` · χρωστάει ${fmt(loanLeft(t))}`:' · εξοφλήθηκε ✓'}</span> · ${t.opening?'δεν αφαιρέθηκαν από λογαριασμό':esc(a?.name||'—')}` : t.loanId ? `<span style="color:var(--loan)">Επιστροφή δανεικών</span> · ${esc(a?.name||'—')}` : `${esc(t.category||'')} · ${esc(a?.name||'—')}`;
   return `<div class="li${compact?' c':''}" data-row="${t.id}" ${compact?`data-act="editTx" data-id="${t.id}" style="cursor:pointer"`:''}>${txIcon(t)}
     <div class="t"><b>${title}</b><small>${compact?fmtDate(t.date)+' · ':''}${sub}${t.subId?' · αυτόματο':''}${t.noteId?' · σημείωση':''}${t.note&&!t.subId?' · '+esc(t.note):''}</small></div>
     <div class="amt ${cls}"${isLoanish(t)?' style="color:var(--loan)"':''}>${sign}${fmt(t.amount)}</div>
@@ -1150,13 +1218,13 @@ function vTx(){
     (!f.type || t.type===f.type) &&
     (!f.month || monthKey(t.date)===f.month) &&
     (!f.q || [t.place,t.category,t.note].join(' ').toLowerCase().includes(f.q.toLowerCase())));
-  const exp = list.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const inc = list.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const exp = list.filter(t=>t.type==='expense'&&!isLoanish(t)).reduce((s,t)=>s+t.amount,0);
+  const inc = list.filter(t=>t.type==='income'&&!isLoanish(t)).reduce((s,t)=>s+t.amount,0);
   const months = [...new Set(S.tx.map(t=>monthKey(t.date)))].sort().reverse();
   let rows = '', last = null;
   for (const t of list){
     if (t.date!==last){
-      const day = list.filter(x=>x.date===t.date && x.type==='expense').reduce((s,x)=>s+x.amount,0);
+      const day = list.filter(x=>x.date===t.date && x.type==='expense'&&!x.opening).reduce((s,x)=>s+x.amount,0);
       rows += `<div class="dayhead"><span>${new Date(t.date+'T00:00').toLocaleDateString('el-GR',{weekday:'long',day:'numeric',month:'long'})}</span><span>${day?'−'+fmt(day):''}</span></div>`;
       last = t.date;
     }
@@ -1569,6 +1637,7 @@ function formTx(t, opts={}){
     <div class="field"><label>Ποσό (€)</label><input class="inp amount-inp" name="amount" inputmode="decimal" required placeholder="0,00" value="${t.amount}" autofocus></div>
     ${type==='loan'?`<p class="hint" style="margin:-4px 0 12px;color:var(--loan)">Φεύγουν από τον λογαριασμό σου, αλλά φαίνονται δίπλα στο σύνολο σαν (+…) μέχρι να σου τα επιστρέψουν. Δεν μετράνε στα έξοδα του μήνα.</p>
     <div class="field"><label>Σε ποιον τα έδωσες</label><input class="inp" name="place" value="${esc(t.place)}" placeholder="π.χ. Μαμά, Θείος Γιώργος" required list="people"></div>
+    <label class="oldchk"><input type="checkbox" name="opening" ${t.opening?'checked':''}><span><b>Παλιά δανεικά, από πριν την εφαρμογή</b><small>Μετράνε σε αυτά που σου χρωστάνε, αλλά δεν αφαιρούνται από τα λεφτά σου (τα είχες ήδη δώσει).</small></span></label>
     <datalist id="people">${[...new Set(S.tx.filter(x=>x.loan).map(x=>x.place).filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`:''}
     <div class="${type==='transfer'?'two':''}"><div class="field"><label>${type==='transfer'?'Από':type==='income'?'Σε λογαριασμό':'Από λογαριασμό / μετρητά'}</label><select class="inp" name="accountId">${accOptions(t.accountId)}</select></div>
     ${type==='transfer'?`<div class="field"><label>Προς</label><select class="inp" name="toAccountId">${accOptions(t.toAccountId||S.accounts.find(a=>a.id!==t.accountId)?.id)}</select></div>`:''}</div>
@@ -1589,7 +1658,7 @@ function formTx(t, opts={}){
     const amount = Math.abs(num(fd.get('amount')));
     if (!amount){ toast('Βάλε ποσό'); return false; }
     const rec = {type, amount, accountId:fd.get('accountId'), toAccountId: type==='transfer'?fd.get('toAccountId'):'', place:(fd.get('place')||'').trim(), category: type==='transfer'?'':fd.get('category'), emoji: type!=='transfer' && fd.get('category')==='Άλλο' ? (fd.get('emoji')||'') : '', date:fd.get('date'), note:(fd.get('note')||'').trim()};
-    if (type==='loan'){ Object.assign(rec, {type:'expense', loan:true, category:'Δανεικά', emoji:''}); if (!rec.place){ toast('Γράψε σε ποιον τα έδωσες'); return false; } } else rec.loan = false;
+    if (type==='loan'){ Object.assign(rec, {type:'expense', loan:true, opening: fd.get('opening')==='on', category:'Δανεικά', emoji:''}); if (!rec.place){ toast('Γράψε σε ποιον τα έδωσες'); return false; } } else { rec.loan = false; rec.opening = false; }
     if (type==='transfer' && rec.accountId===rec.toAccountId){ toast('Διάλεξε διαφορετικούς λογαριασμούς'); return false; }
     let id;
     if (isNew){ id = uid(); S.tx.push(Object.assign({id, created:Date.now()}, rec)); } else { Object.assign(t, rec); id = t.id; }
@@ -1601,7 +1670,7 @@ function formTx(t, opts={}){
   };
   let keep = false; const mountKeep = ()=>{ keep = true; mount(); keep = false; };
   const mount = () => {
-    const prev = keep ? null : document.getElementById('mf'); if (prev && modal.classList.contains('open')){ const fd = new FormData(prev); for (const k of ['amount','accountId','place','date','note']) if (fd.has(k)) t[k]=fd.get(k); t.emoji = ''; }
+    const prev = keep ? null : document.getElementById('mf'); if (prev && modal.classList.contains('open')){ const fd = new FormData(prev); for (const k of ['amount','accountId','place','date','note']) if (fd.has(k)) t[k]=fd.get(k); if (type==='loan') t.opening = fd.get('opening')==='on'; t.emoji = ''; }
     openModal(body(), submit);
     const cn = sheet.querySelector('[data-catnew]'); if (cn) cn.onclick = ()=>{ const box = document.getElementById('catNew'); box.hidden = !box.hidden; if (!box.hidden){ box.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:280,easing:'ease-out'}); document.getElementById('catName').focus(); } };
     const ce = document.getElementById('catEmo'); if (ce) ce.onclick = ()=>{ const g = document.getElementById('catEmos'); g.hidden = !g.hidden; };
@@ -2068,6 +2137,7 @@ function parseCmd(raw){
   // loans: "δανεικά 100 στη μαμά", "μου τα έδωσε πίσω η μαμά 50"
   const retW = !!take(new RegExp(W+'(μου τα εδωσε πισω|μου εδωσε πισω|μου τα επεστρεψε|μου επεστρεψε|επεστρεψε|επεστρεψαν|πηρα πισω|εδωσε πισω|επιστροφη δανεικων|επιστροφη δανεικου|γυρισε τα δανεικα)'+E));
   const loanW = !retW && !!take(new RegExp(W+'(δανεικα|δανεικο|δανεισα|δανειο)'+E));
+  const oldW = loanW && !!take(new RegExp(W+'(παλια|παλιο|παλιοτερα|απο πριν|απο παλια)'+E));
   // explicit type words
   let type = null;
   if (take(new RegExp(W+'(εσοδο|εσοδα|πληρωθηκα|εισπραξα|μπηκαν|κερδισα|πηρα)'+E))) type = 'income';
@@ -2090,7 +2160,7 @@ function parseCmd(raw){
     if (loanW){
       if (amount==null) return Object.assign(out, {kind:'need', why:'Πόσα έδωσες δανεικά; π.χ. «δανεικά 100€ στη μαμά».'});
       if (!person) return Object.assign(out, {kind:'need', why:'Σε ποιον τα έδωσες; π.χ. «δανεικά 100€ στη μαμά».'});
-      return Object.assign(out, {kind:'loan', amount, person, accountId: accountId || S.settings.lastAcc || S.accounts[0]?.id, date: date || today()});
+      return Object.assign(out, {kind:'loan', opening: oldW, amount, person, accountId: accountId || S.settings.lastAcc || S.accounts[0]?.id, date: date || today()});
     }
     const ws = nrm(who).split(' ').filter(w=>w.length>=3);
     let loans = openLoans().filter(l=>nrm(l.place||'').split(/\s+/).some(k=>ws.some(w=>stemEq(w,k))));
@@ -2168,7 +2238,7 @@ function previewHtml(p){
   }
   if (p.kind==='event') return [c('pc-ev','Ατζέντα'), c('pc-hit', esc(p.title)), c('', p.date===today()?'σήμερα':p.date===ymd(dShift(new Date(),1))?'αύριο':fmtDate(p.date)),
     p.start?c('', `${p.start}–${p.end}${toMin(p.end)<toMin(p.start)?' (+1)':''}`):c('', 'όλη μέρα'), p.repeat!=='none'?c('', REPEATS[p.repeat]):'', p.note?c('', '📝 '+esc(p.note)):''].join('');
-  if (p.kind==='loan'){ const a = accById(p.accountId); return [c('pc-loan','Δανεικά'), c('pc-amt', '−'+fmt(p.amount)), c('pc-hit', '🤝 '+esc(p.person)), a?c('', esc(a.name)):'', c('', p.date===today()?'σήμερα':fmtDate(p.date)), c('pc-loan', `σύνολο που σου χρωστάνε: +${fmt(loansTotal()+p.amount)}`)].join(''); }
+  if (p.kind==='loan'){ const a = accById(p.accountId); return [c('pc-loan',p.opening?'Παλιά δανεικά':'Δανεικά'), c('pc-amt', (p.opening?'':'−')+fmt(p.amount)), c('pc-hit', '🤝 '+esc(p.person)), p.opening?c('', 'δεν αφαιρείται από λογαριασμό'):a?c('', esc(a.name)):'', c('', p.date===today()?'σήμερα':fmtDate(p.date)), c('pc-loan', `σύνολο που σου χρωστάνε: +${fmt(loansTotal()+p.amount)}`)].join(''); }
   if (p.kind==='repay'){ const a = accById(p.accountId); return [c('pc-loan','Επιστροφή δανεικών'), c('pc-amt pc-inc', '+'+fmt(p.amount)), c('pc-hit', '🤝 '+esc(p.person)+` <i>χρωστούσε ${fmt(p.owed)}</i>`), a?c('', esc(a.name)):'', p.amount<p.owed?c('', `μένουν ${fmt(p.owed-p.amount)}`):c('', 'εξοφλείται ✓')].join(''); }
   if (p.kind==='ask') return c('pc-ev','Ερώτηση') + c('', 'πάτα Enter για απάντηση');
   return `<span class="pc pc-warn">${esc(p.why)}</span>`;
@@ -2207,7 +2277,7 @@ function aiSend(){
       AI.log.push({undo:'tx:'+id, html:`✓ ${p.type==='income'?'Έσοδο':'Έξοδο'} <b>${p.type==='income'?'+':'−'}${fmt(p.amount)}</b> · ${p.catEmoji} ${esc(p.category)}${p.place?' · '+esc(p.place):''}<br><small class="faint">${esc(a.name)}: ${fmt(balance(a.id))} · ${p.date===today()?'σήμερα':fmtDate(p.date)}</small>`});
     }
     if (p.kind==='loan'){
-      const id = uid(); S.tx.push({id, created:Date.now(), type:'expense', loan:true, amount:p.amount, accountId:p.accountId, toAccountId:'', place:p.person, category:'Δανεικά', emoji:'', date:p.date, note:''});
+      const id = uid(); S.tx.push({id, created:Date.now(), type:'expense', loan:true, opening:!!p.opening, amount:p.amount, accountId:p.accountId, toAccountId:'', place:p.person, category:'Δανεικά', emoji:'', date:p.date, note:''});
       flashId = id; save();
       AI.log.push({undo:'tx:'+id, html:`✓ Δανεικά σε <b>${esc(p.person)}</b>: <b style="color:var(--loan)">${fmt(p.amount)}</b><br><small class="faint">${esc(accById(p.accountId)?.name||'')}: ${fmt(balance(p.accountId))} · σου χρωστάνε συνολικά <b style="color:var(--loan)">+${fmt(loansTotal())}</b></small>`});
     }
@@ -2270,7 +2340,7 @@ document.addEventListener('click', e=>{
     newNote:()=>formNote(), openNote:()=>go('notes', id), editNote:()=>formNote(S.notes.find(x=>x.id===id)),
     editLine:()=>{ const n = note(); n && formLine(n, n.items.find(l=>l.id===id)); },
     delLine:()=>{ const n = note(); n && delLine(n, id); },
-    ai:aiOpen, rename:formName, sync:formSync, theme:toggleTheme, budget:formBudget, export:exportData, import:importData,
+    ai:aiOpen, rename:formName, sync:formSync, theme:toggleTheme, news:formNews, budget:formBudget, export:exportData, import:importData,
     pickZip:()=>pickZip(), replaceZip:()=>pickZip(id), openProj:()=>openProj(id), editProj:()=>editProj(id), delProj:()=>delProj(id)
   })[b.dataset.act]?.();
 });
@@ -2383,7 +2453,7 @@ function startAscii(){
 }
 function stopAscii(){ if (asciiRaf) cancelAnimationFrame(asciiRaf); asciiRaf = null; }
 
-buildSnap(); applyTheme(); processSubs(); render(); Sync.paint(); Sync.run();
+buildSnap(); applyTheme(); processSubs(); newsBoot(); render(); Sync.paint(); Sync.run();
 setInterval(()=>{ if (!document.hidden) Sync.run(); }, 45000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
