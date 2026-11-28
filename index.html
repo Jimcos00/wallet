@@ -268,30 +268,6 @@ textarea.inp{resize:vertical;line-height:1.5}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dside{display:contents}
 .bento .c-today{order:-1}
-@media (min-width:1201px) and (min-height:620px){
-  main.fit{height:calc(100vh - 44px);display:flex;flex-direction:column;padding-bottom:0}
-  main.fit>.top{margin:0 4px 16px;flex:none}
-  main.fit>.bento{flex:1;min-height:0;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(0,1.7fr) minmax(0,5.2fr) minmax(0,3fr);grid-template-rows:repeat(12,minmax(0,1fr))}
-  main.fit .card{padding:18px 20px}
-  main.fit .c-hero{grid-column:1/3;grid-row:1/9;overflow:auto}
-  main.fit .c-hero .heroact{display:none}
-  main.fit .s1{grid-column:1;grid-row:9/11}main.fit .s2{grid-column:2;grid-row:9/11}
-  main.fit .s3{grid-column:1;grid-row:11/13}main.fit .s4{grid-column:2;grid-row:11/13}
-  main.fit .stat{padding:12px 16px;min-width:0;overflow:hidden}
-  main.fit .stat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  main.fit .stat .mid{margin:auto 0 2px}
-  main.fit .stat .mid{font-size:clamp(18px,1.55vw,25px)}
-  main.fit .c-ascii{display:none}
-  main.fit .c-chart{grid-column:3;grid-row:1/6;display:flex;flex-direction:column;overflow:auto}
-  main.fit .c-chart .chartwrap{margin-top:auto}
-  main.fit .c-budget{grid-column:3;grid-row:6/13;overflow:auto}
-  main.fit .c-budget .cats2{margin-top:12px}
-  main.fit .c-budget .cat{margin:7px 0}
-  main.fit .dside{display:flex;flex-direction:column;gap:14px;grid-column:4;grid-row:1/13;overflow:auto;min-height:0;border-radius:var(--r);scrollbar-width:thin}
-  main.fit .dside>*{flex:none}
-  main.fit .dside .today-list{grid-template-columns:1fr}
-  main.fit .dside .c-today h3{flex-wrap:wrap;gap:8px}
-}
 .cats2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 26px;margin-top:18px}
 .cats2 h4{margin:0 0 2px;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .cats2 h4 small{font-weight:700;font-variant-numeric:tabular-nums}
@@ -964,7 +940,7 @@ function renderNav(){
 function render(){
   renderNav();
   const m = document.getElementById('main');
-  m.className = (enterNext && !RM ? 'enter' : '') + (view==='dash' && S.accounts.length ? ' fit' : '');
+  m.className = enterNext && !RM ? 'enter' : '';
   m.innerHTML = ({dash:vDash, agenda:vAgenda, accounts:vAccounts, tx:vTx, subs:vSubs, notes:vNotes, projects:vProjects})[view]();
   m.querySelectorAll('.rise').forEach((el,i)=>el.style.setProperty('--i', i));
   initSegs(document);
@@ -1047,7 +1023,7 @@ function vDash(){
       </div>
       <div class="acc-mini">${S.accounts.map(a=>`<div data-go="accounts">${accBadge(a,'sm')}<div class="tx"><small>${esc(a.name)}</small><b>${cnt('a'+a.id,balance(a.id))}</b></div></div>`).join('')}</div>
     </section>
-    <div class="glass stat hl c-stat s1 tilt rise"><small class="muted">Έξοδα μήνα</small><div class="mid">${cnt('spent',spent)}</div><small class="muted">${delta===null?'πρώτος μήνας':`${delta>0?'+':''}${delta}% από τον προηγούμενο`}</small></div>
+    <div class="glass stat hl c-stat s1 tilt rise"><small class="muted">Ξοδεύτηκαν τον μήνα</small><div class="mid">${cnt('spent',spent)}</div><small class="muted">${delta===null?'πρώτος μήνας':`${delta>0?'+':''}${delta}% από τον προηγούμενο`}</small></div>
     <div class="glass stat c-stat s2 tilt rise"><small class="muted">Έσοδα μήνα</small><div class="mid">${cnt('inc',inc)}</div><small class="faint">${S.tx.filter(t=>t.type==='income'&&monthKey(t.date)===mk).length} κινήσεις</small></div>
     <section class="glass card ascii c-ascii tilt rise"><pre id="asciiPre" aria-hidden="true"></pre>
       <h3>Ροή μήνα</h3>
