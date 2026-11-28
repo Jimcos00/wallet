@@ -869,7 +869,7 @@ function balance(accId){
 }
 const total = () => Math.round(S.accounts.reduce((s,a)=>s+balance(a.id),0)*100)/100;
 const monthKey = (s) => s.slice(0,7);
-const isLoanish = t => !!(t.loan || t.loanId);
+const isLoanish = t => !!t.loan; // repayments (loanId) count as income under 'Επιστροφή'
 function monthSum(type, mk){ return S.tx.filter(t=>t.type===type && !isLoanish(t) && monthKey(t.date)===mk).reduce((s,t)=>s+t.amount,0); }
 // money you lent and haven't got back yet
 const loanBack = l => S.tx.filter(t=>t.loanId===l.id).reduce((s,t)=>s+t.amount,0);
@@ -886,7 +886,7 @@ function formRepay(l){
     repayLoan(l, amount, fd.get('accountId'), fd.get('date')); render(); });
 }
 function repayLoan(l, amount, accountId, date){
-  const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount, accountId: accountId||l.accountId, toAccountId:'', place:l.place||'', category:'Δανεικά', emoji:'🤝', loanId:l.id, date: date||today(), note:''});
+  const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount, accountId: accountId||l.accountId, toAccountId:'', place:l.place||'', category:'Επιστροφή', emoji:'', loanId:l.id, date: date||today(), note:''});
   flashId = id; save(); const left = loanLeft(l);
   toast(left>0 ? `+${fmt(amount)} · ${l.place||''} χρωστάει ακόμα ${fmt(left)}` : `${l.place||'Τα δανεικά'}: εξοφλήθηκε ✓`); return id;
 }
@@ -1142,7 +1142,7 @@ document.addEventListener('pointerover', e=>{ const h = e.target.closest && e.ta
 document.addEventListener('pointerout', e=>{ const h = e.target.closest && e.target.closest('.chart .hit'); if (h && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('.chart .hit'))) chartTipHide(h.closest('.chartwrap')); });
 function catBreakdown(mk, type='expense'){
   const m = {};
-  S.tx.filter(t=>t.type===type&&!isLoanish(t)&&monthKey(t.date)===mk).forEach(t=>{ m[t.category||'Άλλο']=(m[t.category||'Άλλο']||0)+t.amount; });
+  S.tx.filter(t=>t.type===type&&!isLoanish(t)&&monthKey(t.date)===mk).forEach(t=>{ const k = t.loanId ? 'Επιστροφή' : (t.category||'Άλλο'); m[k]=(m[k]||0)+t.amount; });
   const arr = Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,5);
   if (!arr.length) return `<p class="faint" style="font-size:13px">${type==='income'?'Κανένα έσοδο':'Τίποτα'} ακόμα αυτόν τον μήνα</p>`;
   const max = arr[0][1];
@@ -1217,7 +1217,7 @@ function txRow(t, compact){
   const sub = t.type==='transfer' ? 'Μεταφορά' : t.loan ? `<span style="color:var(--loan)">${t.opening?'Παλιά δανεικά':'Δανεικά'}${loanLeft(t)>0?` · χρωστάει ${fmt(loanLeft(t))}`:' · εξοφλήθηκε ✓'}</span> · ${t.opening?'δεν αφαιρέθηκαν από λογαριασμό':esc(a?.name||'—')}` : t.loanId ? `<span style="color:var(--loan)">Επιστροφή δανεικών</span> · ${esc(a?.name||'—')}` : `${esc(t.category||'')} · ${esc(a?.name||'—')}`;
   return `<div class="li${compact?' c':''}" data-row="${t.id}" ${compact?`data-act="editTx" data-id="${t.id}" style="cursor:pointer"`:''}>${txIcon(t)}
     <div class="t"><b>${title}</b><small>${compact?fmtDate(t.date)+' · ':''}${sub}${t.subId?' · αυτόματο':''}${t.noteId?' · σημείωση':''}${t.note&&!t.subId?' · '+esc(t.note):''}</small></div>
-    <div class="amt ${cls}"${isLoanish(t)?' style="color:var(--loan)"':''}>${sign}${fmt(t.amount)}</div>
+    <div class="amt ${cls}"${(t.loan||t.loanId)?' style="color:var(--loan)"':''}>${sign}${fmt(t.amount)}</div>
     ${compact?'':`<div class="acts"><button class="iconbtn" data-act="editTx" data-id="${t.id}" title="Επεξεργασία">${svg('edit')}</button><button class="iconbtn" data-act="delTx" data-id="${t.id}" title="Διαγραφή">${svg('trash')}</button></div>`}</div>`;
 }
 function vAccounts(){
