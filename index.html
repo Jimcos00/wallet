@@ -265,11 +265,38 @@ textarea.inp{resize:vertical;line-height:1.5}
 .cat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .track{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
-.cat b{text-align:right;font-variant-numeric:tabular-nums}
+.cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dside{display:contents}
+.bento .c-today{order:-1}
+@media (min-width:1201px) and (min-height:620px){
+  main.fit{height:calc(100vh - 44px);display:flex;flex-direction:column;padding-bottom:0}
+  main.fit>.top{margin:0 4px 16px;flex:none}
+  main.fit>.bento{flex:1;min-height:0;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(0,1.7fr) minmax(0,5.2fr) minmax(0,3fr);grid-template-rows:repeat(12,minmax(0,1fr))}
+  main.fit .card{padding:18px 20px}
+  main.fit .c-hero{grid-column:1/3;grid-row:1/9;overflow:auto}
+  main.fit .c-hero .heroact{display:none}
+  main.fit .s1{grid-column:1;grid-row:9/11}main.fit .s2{grid-column:2;grid-row:9/11}
+  main.fit .s3{grid-column:1;grid-row:11/13}main.fit .s4{grid-column:2;grid-row:11/13}
+  main.fit .stat{padding:12px 16px;min-width:0;overflow:hidden}
+  main.fit .stat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  main.fit .stat .mid{margin:auto 0 2px}
+  main.fit .stat .mid{font-size:clamp(18px,1.55vw,25px)}
+  main.fit .c-ascii{display:none}
+  main.fit .c-chart{grid-column:3;grid-row:1/6;display:flex;flex-direction:column;overflow:auto}
+  main.fit .c-chart .chartwrap{margin-top:auto}
+  main.fit .c-budget{grid-column:3;grid-row:6/13;overflow:auto}
+  main.fit .c-budget .cats2{margin-top:12px}
+  main.fit .c-budget .cat{margin:7px 0}
+  main.fit .dside{display:flex;flex-direction:column;gap:14px;grid-column:4;grid-row:1/13;overflow:auto;min-height:0;border-radius:var(--r);scrollbar-width:thin}
+  main.fit .dside>*{flex:none}
+  main.fit .dside .today-list{grid-template-columns:1fr}
+  main.fit .dside .c-today h3{flex-wrap:wrap;gap:8px}
+}
 .cats2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 26px;margin-top:18px}
 .cats2 h4{margin:0 0 2px;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .cats2 h4 small{font-weight:700;font-variant-numeric:tabular-nums}
-.cats2 .cat{grid-template-columns:minmax(0,1fr) minmax(40px,.8fr) auto;gap:10px}
+.cats2 .cat{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n v" "b b";gap:5px 10px;margin:9px 0}
+.cats2 .cat>span{grid-area:n}.cats2 .cat>.track{grid-area:b;height:7px}.cats2 .cat>b{grid-area:v}
 .cat.ex .track i{background:linear-gradient(90deg,var(--ce1),var(--ce2))}
 .cat.in .track i{background:linear-gradient(90deg,var(--ci1),var(--ci2))}
 .newsdot{position:absolute;right:5px;top:5px;min-width:9px;height:9px;border-radius:99px;background:#ff6b8a;box-shadow:0 0 0 2px var(--bg,#1a1530),0 0 10px #ff6b8a;animation:pulse 1.6s ease-in-out infinite}
@@ -511,6 +538,7 @@ main.enter .track i,main.enter .meter i,main.enter .split i{animation:fillx 1.1s
   .bento{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .c-hero,.c-ascii,.c-chart,.c-budget,.c-recent,.c-up,.c-notes,.c-today{grid-column:1/-1}
   .cats2{grid-template-columns:1fr;gap:14px}
+  .cats2 .cat{grid-template-columns:minmax(0,44%) minmax(0,1fr) 78px;grid-template-areas:"n b v";gap:10px;margin:10px 0}
   .today-list{grid-template-columns:1fr}
   .cal-day{border-radius:11px;font-size:13px}
   .c-stat{grid-column:span 1}
@@ -936,7 +964,7 @@ function renderNav(){
 function render(){
   renderNav();
   const m = document.getElementById('main');
-  m.className = enterNext && !RM ? 'enter' : '';
+  m.className = (enterNext && !RM ? 'enter' : '') + (view==='dash' && S.accounts.length ? ' fit' : '');
   m.innerHTML = ({dash:vDash, agenda:vAgenda, accounts:vAccounts, tx:vTx, subs:vSubs, notes:vNotes, projects:vProjects})[view]();
   m.querySelectorAll('.rise').forEach((el,i)=>el.style.setProperty('--i', i));
   initSegs(document);
@@ -1008,27 +1036,26 @@ function vDash(){
     <div><h1>${greet()}${S.settings.name?', <span data-act="rename" style="cursor:pointer">'+esc(S.settings.name)+'</span>':''}</h1><p>${new Date().toLocaleDateString('el-GR',{weekday:'long',day:'numeric',month:'long'})} · ${(()=>{ const n = eventsOn(today()).filter(e=>!isDone(e,today())).length; return n ? `έχεις <b style="color:var(--text)">${n}</b> πράγμα${n===1?'':'τα'} να κάνεις σήμερα` : 'δες πού βρίσκονται τα χρήματά σου'; })()}</p></div>
     <div class="row"><button class="iconbtn" data-act="sync" title="Συγχρονισμός" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('cloud')}<i class="syncdot abs" data-sync-dot data-state="${Sync.state}"></i></button><button class="iconbtn aibtn" data-act="ai" title="Γρήγορη καταχώρηση (Ctrl+K)" style="width:42px;height:42px;border-radius:50%">${svg('spark')}</button><button class="iconbtn bellbtn${newsUnseen()?' ring':''}" data-act="news" title="Τι νέο" style="width:42px;height:42px;border-radius:50%;position:relative">${svg('bell')}${newsUnseen()?'<i class="newsdot" data-news-dot></i>':''}</button><button class="iconbtn" data-act="theme" title="Αλλαγή θέματος" style="width:42px;height:42px;border-radius:50%">${svg('palette')}</button><button class="btn hide-m" data-act="newTx" data-type="income">${svg('down')}Έσοδο</button><button class="btn primary hide-m" data-act="newTx">${svg('plus')}Νέο έξοδο</button></div>
   </div>
-  <div class="bento">
-    ${todayCard()}
+  <div class="bento dash">
     <section class="glass card hero c-hero tilt rise"><i class="orb"></i>
       <h3>Συνολικό υπόλοιπο <button class="btn sm glassbtn" data-act="newTx" data-type="transfer" title="Μεταφορά ανάμεσα σε λογαριασμούς">${svg('swap')}Μεταφορά</button></h3>
       <div class="bigrow"><div class="big">${cnt('total',total())}</div>${loansTotal()?`<span class="loanamt" data-go="tx" title="Δανεικά που σου χρωστάνε">(+${fmt(loansTotal())})</span>`:''}</div>
       <div><span class="chip ${net>=0?'pos':'neg'}">${fmtS(net)} αυτόν τον μήνα</span></div>
-      <div class="row" style="margin-top:18px;gap:8px;max-width:420px">
+      <div class="row heroact" style="margin-top:18px;gap:8px;max-width:420px">
         <button class="btn primary" style="flex:1" data-act="newTx">${svg('plus')}Έξοδο</button>
         <button class="btn" style="flex:1" data-act="newTx" data-type="income">${svg('down')}Έσοδο</button>
       </div>
       <div class="acc-mini">${S.accounts.map(a=>`<div data-go="accounts">${accBadge(a,'sm')}<div class="tx"><small>${esc(a.name)}</small><b>${cnt('a'+a.id,balance(a.id))}</b></div></div>`).join('')}</div>
     </section>
-    <div class="glass stat hl c-stat tilt rise"><small class="muted">Ξοδεύτηκαν τον μήνα</small><div class="mid">${cnt('spent',spent)}</div><small class="muted">${delta===null?'πρώτος μήνας':`${delta>0?'+':''}${delta}% από τον προηγούμενο`}</small></div>
-    <div class="glass stat c-stat tilt rise"><small class="muted">Έσοδα μήνα</small><div class="mid">${cnt('inc',inc)}</div><small class="faint">${S.tx.filter(t=>t.type==='income'&&monthKey(t.date)===mk).length} κινήσεις</small></div>
+    <div class="glass stat hl c-stat s1 tilt rise"><small class="muted">Έξοδα μήνα</small><div class="mid">${cnt('spent',spent)}</div><small class="muted">${delta===null?'πρώτος μήνας':`${delta>0?'+':''}${delta}% από τον προηγούμενο`}</small></div>
+    <div class="glass stat c-stat s2 tilt rise"><small class="muted">Έσοδα μήνα</small><div class="mid">${cnt('inc',inc)}</div><small class="faint">${S.tx.filter(t=>t.type==='income'&&monthKey(t.date)===mk).length} κινήσεις</small></div>
     <section class="glass card ascii c-ascii tilt rise"><pre id="asciiPre" aria-hidden="true"></pre>
       <h3>Ροή μήνα</h3>
       <div class="over"><small class="muted">Καθαρό αποτέλεσμα</small><div class="mid" style="margin:4px 0 2px;color:${net>=0?'var(--pos)':'var(--neg)'}">${net>=0?'+':'−'}${cnt('net',Math.abs(net))}</div>
         <small class="faint">${inc?`Κράτησες ${Math.max(0,Math.round(net/inc*100))}% των εσόδων`:'Πρόσθεσε έσοδα για να δεις το ποσοστό'}</small></div>
     </section>
-    <div class="glass stat c-stat tilt rise"><small class="muted">Συνδρομές / μήνα</small><div class="mid">${cnt('subs',subsTotal)}</div><small class="faint">${S.subs.filter(s=>s.active).length} ενεργές</small></div>
-    <div class="glass stat c-stat tilt rise"><small class="muted">Μ.Ο. ημέρας</small><div class="mid">${cnt('avg',spent/Math.max(1,new Date().getDate()))}</div><small class="faint">έξοδα ανά ημέρα</small></div>
+    <div class="glass stat c-stat s3 tilt rise"><small class="muted">Συνδρομές / μήνα</small><div class="mid">${cnt('subs',subsTotal)}</div><small class="faint">${S.subs.filter(s=>s.active).length} ενεργές</small></div>
+    <div class="glass stat c-stat s4 tilt rise"><small class="muted">Μ.Ο. ημέρας</small><div class="mid">${cnt('avg',spent/Math.max(1,new Date().getDate()))}</div><small class="faint">έξοδα ανά ημέρα</small></div>
     <section class="glass card c-chart rise">
       <h3>Έσοδα vs Έξοδα <span class="legend"><span><i class="dot" style="background:var(--accent)"></i>Έσοδα</span><span><i class="dot" style="background:var(--ce2)"></i>Έξοδα</span></span></h3>
       <div class="chartbar">${chartPicker()}<span class="faint" id="chartSum">${chartSummary()}</span></div>
@@ -1045,6 +1072,8 @@ function vDash(){
         <div><h4>Από πού ήρθαν <small style="color:var(--ci2)">+${fmt(inc)}</small></h4>${catBreakdown(mk,'income')}</div>
       </div>
     </section>
+    <div class="dside">
+    ${todayCard()}
     <section class="glass card c-recent rise">
       <h3>Τελευταίες κινήσεις <button class="btn sm ghost" data-go="tx">Όλες</button></h3>
       <div class="list">${recent.length?recent.map(t=>txRow(t,true)).join(''):'<div class="empty">Καμία κίνηση ακόμα.<br><button class="btn sm" data-act="newTx" style="margin-top:10px">Γράψε το πρώτο έξοδο</button></div>'}</div>
@@ -1058,6 +1087,7 @@ function vDash(){
       <div class="list">${S.notes.length?S.notes.slice(0,4).map(n=>{const t=noteTotals(n);return `<div class="li c" data-act="openNote" data-id="${n.id}" style="cursor:pointer"><div class="emo">${n.emoji||'📝'}</div><div class="t"><b>${esc(n.name)}</b><small>${n.items.length} γραμμές</small></div><div class="amt ${t.net>=0?'pos':'neg'}">${fmtS(t.net)}</div></div>`}).join(''):'<div class="empty">Κράτα λογαριασμό ανά project.<br><button class="btn sm" data-act="newNote" style="margin-top:10px">Νέα σημείωση</button></div>'}</div>
     </section>
     ${loansCard()}
+    </div>
   </div>`;
 }
 let chartRange = (()=>{ try { return localStorage.getItem('spyr.chart') || '6'; } catch(e){ return '6'; } })();
