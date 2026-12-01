@@ -267,6 +267,9 @@ textarea.inp{resize:vertical;line-height:1.5}
 .cat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .track{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.moresubs{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:11px 14px;border-radius:14px;border:1px dashed var(--line-soft);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left;transition:background .2s}
+.moresubs:hover{background:rgba(255,255,255,.1)}
+.moresubs span{font-weight:800;white-space:nowrap}.moresubs small{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.moresubs b{color:var(--neg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dside{display:contents}
 .bento .c-today{order:-1}
@@ -994,7 +997,7 @@ function vDash(){
   const delta = spentPrev ? Math.round((spent-spentPrev)/spentPrev*100) : null;
   const budget = S.settings.budget||0;
   const recent = [...S.tx].sort(sortTx).slice(0,5);
-  const upcoming = S.subs.filter(s=>s.active).sort((a,b)=>a.next.localeCompare(b.next)).slice(0,4);
+  const activeSubs = S.subs.filter(s=>s.active).sort((a,b)=>a.next.localeCompare(b.next)), upcoming = activeSubs.slice(0,5), moreSubs = activeSubs.slice(5);
   const net = inc - spent;
   if (!S.accounts.length) return `
     <div class="top rise"><div><h1>${greet()} 👋</h1><p>Ξεκίνα προσθέτοντας τους λογαριασμούς σου: μετρητά, Revolut, Eurobank, Wise…</p></div>
@@ -1058,7 +1061,8 @@ function vDash(){
     </section>
     <section class="glass card c-up rise">
       <h3>Επόμενες χρεώσεις <button class="btn sm ghost" data-go="subs">Συνδρομές</button></h3>
-      <div class="list">${upcoming.length?upcoming.map(s=>`<div class="li c">${badge(brandFor(s.name)||{bg:'rgba(255,255,255,.15)',fg:'#fff',icon:'repeat'})}<div class="t"><b>${esc(s.name)}</b><small>${fmtDate(s.next)} · ${esc(accById(s.accountId)?.name||'—')}</small></div><div class="amt neg">−${fmt(s.amount)}</div></div>`).join(''):'<div class="empty">Δεν έχεις συνδρομές</div>'}</div>
+      <div class="list">${upcoming.length?upcoming.map(s=>`<div class="li c">${badge(brandFor(s.name)||{bg:'rgba(255,255,255,.15)',fg:'#fff',icon:'repeat'})}<div class="t"><b>${esc(s.name)}</b><small>${fmtDate(s.next)} · ${esc(accById(s.accountId)?.name||'—')}</small></div><div class="amt ${s.amount?'neg':''}">${s.amount?'−':''}${fmt(s.amount)}</div></div>`).join(''):'<div class="empty">Δεν έχεις συνδρομές</div>'}</div>
+      ${moreSubs.length?`<button class="moresubs" data-go="subs"><span>+${moreSubs.length} ακόμα</span><small>${moreSubs.map(x=>esc(x.name)).join(' · ')}</small><b>−${fmt(moreSubs.reduce((t,x)=>t+x.amount,0))}</b></button>`:''}
     </section>
     <section class="glass card c-notes rise">
       <h3>Σημειώσεις <button class="btn sm ghost" data-go="notes">Όλες</button></h3>
