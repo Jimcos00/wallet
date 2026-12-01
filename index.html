@@ -267,7 +267,7 @@ textarea.inp{resize:vertical;line-height:1.5}
 .cat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .track{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
-.moresubs{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:11px 14px;border-radius:14px;border:1px dashed var(--line-soft);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left;transition:background .2s}
+.moresubs{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:14px;border-radius:14px;border:1px dashed var(--line-soft);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left;transition:background .2s}
 .moresubs:hover{background:rgba(255,255,255,.1)}
 .moresubs span{font-weight:800;white-space:nowrap}.moresubs small{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.moresubs b{color:var(--neg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -997,7 +997,7 @@ function vDash(){
   const delta = spentPrev ? Math.round((spent-spentPrev)/spentPrev*100) : null;
   const budget = S.settings.budget||0;
   const recent = [...S.tx].sort(sortTx).slice(0,5);
-  const activeSubs = S.subs.filter(s=>s.active).sort((a,b)=>a.next.localeCompare(b.next)), upcoming = activeSubs.slice(0,5), moreSubs = activeSubs.slice(5);
+  const activeSubs = S.subs.filter(s=>s.active).sort((a,b)=>a.next.localeCompare(b.next)), upcoming = activeSubs.length>5 ? activeSubs.slice(0,4) : activeSubs, moreSubs = activeSubs.length>5 ? activeSubs.slice(4) : [];
   const net = inc - spent;
   if (!S.accounts.length) return `
     <div class="top rise"><div><h1>${greet()} 👋</h1><p>Ξεκίνα προσθέτοντας τους λογαριασμούς σου: μετρητά, Revolut, Eurobank, Wise…</p></div>
