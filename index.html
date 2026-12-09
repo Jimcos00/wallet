@@ -997,7 +997,7 @@ function vDash(){
   const delta = spentPrev ? Math.round((spent-spentPrev)/spentPrev*100) : null;
   const budget = S.settings.budget||0;
   const recent = [...S.tx].sort(sortTx).slice(0,5);
-  const activeSubs = S.subs.filter(s=>s.active).sort((a,b)=>(b.amount-a.amount)||a.next.localeCompare(b.next)), upcoming = activeSubs.length>5 ? activeSubs.slice(0,4) : activeSubs, moreSubs = activeSubs.length>5 ? activeSubs.slice(4) : [];
+  const activeSubs = S.subs.filter(s=>s.active).sort(subCmp), upcoming = activeSubs.length>5 ? activeSubs.slice(0,4) : activeSubs, moreSubs = activeSubs.length>5 ? activeSubs.slice(4) : [];
   const net = inc - spent;
   if (!S.accounts.length) return `
     <div class="top rise"><div><h1>${greet()} 👋</h1><p>Ξεκίνα προσθέτοντας τους λογαριασμούς σου: μετρητά, Revolut, Eurobank, Wise…</p></div>
@@ -1270,12 +1270,18 @@ function vTx(){
     <div class="list">${rows || '<div class="empty">Δεν βρέθηκαν κινήσεις</div>'}</div>
   </div>`;
 }
+let subSort = (()=>{ try { return localStorage.getItem('spyr.subsort') || 'price'; } catch(e){ return 'price'; } })();
+const SUB_SORTS = [['price','Ακριβότερη'],['cheap','Φθηνότερη'],['next','Επόμενη χρέωση']];
+const subCmp = (a,b) => subSort==='cheap' ? (a.amount-b.amount)||a.next.localeCompare(b.next)
+  : subSort==='next' ? a.next.localeCompare(b.next)||(b.amount-a.amount)
+  : (b.amount-a.amount)||a.next.localeCompare(b.next);
+document.addEventListener('click', e=>{ const b = e.target.closest('[data-subsort]'); if (!b) return; subSort = b.dataset.subsort; try{ localStorage.setItem('spyr.subsort', subSort); }catch(_){} render(); });
 function vSubs(){
   const act = S.subs.filter(s=>s.active);
   const m = act.reduce((s,x)=>s+subMonthly(x),0);
   return `<div class="top rise"><div><h1>Συνδρομές</h1><p>${fmt(m)} / μήνα · ${fmt(m*12)} / χρόνο · χρεώνονται αυτόματα στην ημερομηνία τους</p></div><button class="btn primary" data-act="newSub">${svg('plus')}Νέα συνδρομή</button></div>
-  <div class="glass card rise"><div class="list">
-  ${S.subs.length?[...S.subs].sort((a,b)=>(b.active-a.active)||(b.amount-a.amount)||a.next.localeCompare(b.next)).map(s=>`<div class="li" style="${s.active?'':'opacity:.55'}">${badge(brandFor(s.name)||{bg:'rgba(255,255,255,.15)',fg:'#fff',icon:'repeat'})}
+  <div class="glass card rise">${S.subs.length>1?`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px"><small class="muted" style="font-weight:700">Ταξινόμηση</small><div class="seg">${SUB_SORTS.map(([k,l])=>`<button type="button" class="${subSort===k?'on':''}" data-subsort="${k}">${l}</button>`).join('')}</div></div>`:''}<div class="list">
+  ${S.subs.length?[...S.subs].sort((a,b)=>(b.active-a.active)||subCmp(a,b)).map(s=>`<div class="li" style="${s.active?'':'opacity:.55'}">${badge(brandFor(s.name)||{bg:'rgba(255,255,255,.15)',fg:'#fff',icon:'repeat'})}
     <div class="t"><b>${esc(s.name)}</b><small>${s.active?'Επόμενη: '+fmtDate(s.next):'Σε παύση'} · ${s.cycle==='yearly'?'ετήσια':'μηνιαία'} · ${esc(accById(s.accountId)?.name||'—')}</small></div>
     <div class="amt">${fmt(s.amount)}</div>
     <div class="acts"><button class="iconbtn" data-act="toggleSub" data-id="${s.id}" title="${s.active?'Παύση':'Ενεργοποίηση'}">${svg(s.active?'pause':'play')}</button><button class="iconbtn" data-act="editSub" data-id="${s.id}" title="Επεξεργασία">${svg('edit')}</button><button class="iconbtn" data-act="delSub" data-id="${s.id}" title="Διαγραφή">${svg('trash')}</button></div></div>`).join('')
