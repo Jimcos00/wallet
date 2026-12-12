@@ -379,7 +379,8 @@ input.inp[type=date]::-webkit-date-and-time-value,input.inp[type=time]::-webkit-
 input.inp[type=date]::-webkit-calendar-picker-indicator,input.inp[type=time]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.6;cursor:pointer}
 .amount-inp{font-size:30px;font-weight:800;padding:12px 16px;letter-spacing:-.02em}
 .sheet .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:10px;flex-wrap:wrap}
-.sheet{overflow-x:hidden}
+.sheet{overflow-x:hidden;scrollbar-width:none}.sheet::-webkit-scrollbar{display:none}
+html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
 .linkbtn{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 10px 6px 8px;border:1px solid transparent;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:.2s}
 .linkbtn svg{width:14px;height:14px}
 .linkbtn.danger:hover{color:var(--danger);background:rgba(255,120,120,.10);border-color:rgba(255,120,120,.25)}
@@ -899,20 +900,21 @@ function formRepay(l){
     const parts = amts.map((a,k)=>({a, acc:accs[k]})).filter(x=>x.a>0);
     let tot = Math.round(parts.reduce((s,x)=>s+x.a,0)*100)/100;
     if (!tot){ toast('Βάλε ποσό'); return false; }
-    if (tot > owed + 0.001){ toast(`Σου χρωστάει μόνο ${fmt(owed)}`); return false; }
     let ids = [];
     for (const pt of parts){ let left = pt.a;
       for (const ln of loans){ if (left<=0) break; const take = Math.min(left, loanLeft(ln)); if (take<=0) continue;
-        ids.push(repayLoan(ln, Math.round(take*100)/100, pt.acc, fd.get('date'), true)); left = Math.round((left-take)*100)/100; } }
+        ids.push(repayLoan(ln, Math.round(take*100)/100, pt.acc, fd.get('date'), true)); left = Math.round((left-take)*100)/100; }
+      if (left>0){ const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount:left, accountId:pt.acc, toAccountId:'', place:who, category:'Επιστροφή', emoji:'', date:fd.get('date')||today(), note:'παραπάνω από τα δανεικά'}); flashId = id; } }
     save(); render();
     const still = Math.round(loans.reduce((s,x)=>s+loanLeft(x),0)*100)/100;
-    toast(still>0 ? `+${fmt(tot)} από ${who} · χρωστάει ακόμα ${fmt(still)}` : `${who}: εξοφλήθηκε ✓`);
+    const extra = Math.round((tot-owed)*100)/100;
+    toast(still>0 ? `+${fmt(tot)} από ${who} · χρωστάει ακόμα ${fmt(still)}` : extra>0 ? `${who}: εξοφλήθηκε ✓ και σου έδωσε +${fmt(extra)} παραπάνω` : `${who}: εξοφλήθηκε ✓`);
   });
   const box = document.getElementById('splits'), sum = document.getElementById('splitSum');
   const upd = () => { const rows = box.querySelectorAll('.splitrow'); const t = [...rows].reduce((s,r)=>s+num(r.querySelector('input').value||0),0);
     rows.forEach(r=>r.querySelector('[data-splitdel]').hidden = rows.length<2);
     const rest = Math.round((owed-t)*100)/100;
-    sum.innerHTML = rows.length>1 || t!==owed ? `Σύνολο <b>${fmt(t)}</b> · ${rest>0?`θα χρωστάει ακόμα <b style="color:var(--loan)">${fmt(rest)}</b>`:rest<0?`<b style="color:var(--neg)">πάνω από αυτά που χρωστάει</b>`:'εξοφλείται ✓'}` : ''; };
+    sum.innerHTML = rows.length>1 || t!==owed ? `Σύνολο <b>${fmt(t)}</b> · ${rest>0?`θα χρωστάει ακόμα <b style="color:var(--loan)">${fmt(rest)}</b>`:rest<0?`εξοφλείται ✓ και <b style="color:var(--pos)">+${fmt(-rest)} παραπάνω</b>`:'εξοφλείται ✓'}` : ''; };
   const sheetEl = box.closest('form');
   sheetEl.addEventListener('input', upd);
   sheetEl.addEventListener('click', e=>{
