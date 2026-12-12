@@ -750,6 +750,8 @@ function mergeStates(a, b){
 /* ============ sync: encrypted file in a private GitHub Gist ============ */
 const Sync = (() => {
   const CFG_KEY = 'spyr.sync.v1', FILE = 'spyr-wallet.enc.json', DESC = 'SP Wallet sync (encrypted)', PDESC = 'SP Wallet projects (encrypted)';
+  let upQ = Promise.resolve();
+  async function projGists(){ return (await gh('/gists?per_page=100')).filter(x=>x.description===PDESC); }
   const bigB64 = (u8) => { let s = ''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); };
   let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch(e){}
   let state = cfg.gistId ? 'idle' : 'off', msg = '', timer = null, busy = false, again = false, keyCache = null;
@@ -846,7 +848,8 @@ const Sync = (() => {
       return this.connect(d.t, pass);
     },
     // project zips: one extra private gist, each zip encrypted with the same password
-    async putBlob(id, blob){
+    putBlob(id, blob){ const run = upQ.then(()=>this._putBlob(id, blob)); upQ = run.catch(()=>{}); return run; },
+    async _putBlob(id, blob){
       if (!cfg.gistId) return false;
       const raw = new Uint8Array(await blob.arrayBuffer());
       if (raw.length > PROJ_MAX) throw new Error('μεγάλο');
@@ -862,14 +865,17 @@ const Sync = (() => {
     },
     async getBlob(id){
       if (!cfg.gistId) return null;
-      if (!cfg.projGist){ const list = await gh('/gists?per_page=100'); const g = list.find(x=>x.description===PDESC); if (!g) return null; cfg.projGist = g.id; saveCfg(); }
-      const g = await gh('/gists/'+cfg.projGist); const f = g.files[id+'.zip.enc']; if (!f) return null;
+      // look in every projects gist (older versions could create more than one)
+      const name = id+'.zip.enc'; const gs = await projGists(); if (!gs.length) return null;
+      const hit = gs.find(x=>x.files && x.files[name]); if (!cfg.projGist){ cfg.projGist = gs[gs.length-1].id; saveCfg(); }
+      if (!hit) return null;
+      const g = await gh('/gists/'+hit.id); const f = g.files[name]; if (!f) return null;
       const txt = f.truncated || !f.content ? await (await fetch(f.raw_url, {cache:'no-store'})).text() : f.content;
       const d = JSON.parse(txt);
       const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(d.iv)}, await deriveKey(cfg.pass, unb64(d.salt)), unb64(d.ct));
       return new Blob([pt], {type:'application/zip'});
     },
-    async delBlob(id){ if (!cfg.gistId || !cfg.projGist) return; try { await gh('/gists/'+cfg.projGist, {method:'PATCH', body:JSON.stringify({files:{[id+'.zip.enc']: null}})}); } catch(e){} },
+    async delBlob(id){ if (!cfg.gistId) return; try { const name = id+'.zip.enc'; for (const g of await projGists()) if (g.files && g.files[name]) await gh('/gists/'+g.id, {method:'PATCH', body:JSON.stringify({files:{[name]: null}})}); } catch(e){} },
     disconnect(){ cfg = {}; try { localStorage.removeItem(CFG_KEY); } catch(e){} state = 'off'; paint(); }
   };
 })();
@@ -2000,7 +2006,7 @@ async function hydrateProjects(){
     <div class="body"><div class="between"><div style="min-width:0"><b>${esc(p.name)}</b><small>${p.files} αρχεία · ${(p.size/1024/1024).toFixed(2)} MB · ${new Date(p.updated).toLocaleDateString('el-GR')}</small><small class="pstate" data-pstate="${p.id}"></small></div>
       <div class="row" style="gap:6px"><button class="iconbtn" data-act="editProj" data-id="${p.id}" title="Μετονομασία / σημειώσεις">${svg('edit')}</button><button class="iconbtn" data-act="delProj" data-id="${p.id}" title="Διαγραφή">${svg('trash')}</button></div></div>
       ${p.notes?`<small style="margin-top:8px">${esc(p.notes)}</small>`:''}
-      <div class="row" style="margin-top:12px;gap:8px">${p.remote?`<button class="btn sm" disabled>Κατεβαίνει από το cloud…</button>`:`<button class="btn sm primary" data-act="openProj" data-id="${p.id}">Preview</button>`}<button class="btn sm" data-act="replaceZip" data-id="${p.id}">Νέα έκδοση zip</button></div>
+      <div class="row" style="margin-top:12px;gap:8px">${p.remote?`<button class="btn sm" data-act="projRetry" data-id="${p.id}">Κατεβαίνει από το cloud…</button>`:`<button class="btn sm primary" data-act="openProj" data-id="${p.id}">Preview</button>`}<button class="btn sm" data-act="replaceZip" data-id="${p.id}">Νέα έκδοση zip</button></div>
     </div></div>`).join('');
   projPaint();
   for (const p of projMeta){ if (p.remote) continue;
@@ -2571,7 +2577,7 @@ document.addEventListener('click', e=>{
     editLine:()=>{ const n = note(); n && formLine(n, n.items.find(l=>l.id===id)); },
     delLine:()=>{ const n = note(); n && delLine(n, id); },
     ai:aiOpen, rename:formName, sync:formSync, theme:toggleTheme, news:formNews, budget:formBudget, export:exportData, import:importData,
-    pickZip:()=>pickZip(), replaceZip:()=>pickZip(id), openProj:()=>openProj(id), editProj:()=>editProj(id), delProj:()=>delProj(id)
+    projRetry:()=>{ const r = (S.projs||[]).find(x=>x.id===id); if (r){ projBusy.delete(id); projDownload(r); } }, pickZip:()=>pickZip(), replaceZip:()=>pickZip(id), openProj:()=>openProj(id), editProj:()=>editProj(id), delProj:()=>delProj(id)
   })[b.dataset.act]?.();
 });
 document.addEventListener('submit', e=>{
