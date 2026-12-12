@@ -701,7 +701,7 @@ function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.accounts) return Object.assign(blank(), d); } catch(e){}
   return blank();
 }
-const APP_VER = 8;
+const APP_VER = 9;
 const COLLS = ['accounts','tx','subs','notes','events','cats'];
 let snap = new Map();
 const recJson = (r) => JSON.stringify(Object.assign({}, r, {_u:0}));
@@ -878,7 +878,27 @@ const monthKey = (s) => s.slice(0,7);
 const isLoanish = t => !!t.loan; // repayments (loanId) count as income under 'Επιστροφή'
 function monthSum(type, mk){ return S.tx.filter(t=>t.type===type && !isLoanish(t) && monthKey(t.date)===mk).reduce((s,t)=>s+t.amount,0); }
 // money you lent and haven't got back yet
-const loanBack = l => S.tx.filter(t=>t.loanId===l.id).reduce((s,t)=>s+t.amount,0);
+const loanBack = l => S.tx.reduce((s,t)=> t.loanParts ? s+(t.loanParts[l.id]||0) : t.loanId===l.id ? s+t.amount : s, 0);
+// one income tx for one repayment, even when it covers several loans (and maybe extra)
+function repayPerson(loans, amount, accountId, date){
+  let left = amount; const parts = {};
+  for (const ln of loans){ if (left<=0) break; const take = Math.round(Math.min(left, loanLeft(ln))*100)/100; if (take<=0) continue; parts[ln.id] = take; left = Math.round((left-take)*100)/100; }
+  const ids = Object.keys(parts); const first = loans.find(x=>x.id===ids[0]) || loans[0];
+  const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount, accountId: accountId||first?.accountId, toAccountId:'', place:first?.place||'', category:'Επιστροφή', emoji:'', loanId: first?.id||'', loanParts: parts, date: date||today(), note: left>0 ? `+${fmt(left)} παραπάνω από τα δανεικά` : ''});
+  flashId = id; return id;
+}
+// earlier versions wrote one tx per loan for a single repayment: fold those back into one
+function mergeRepays(){
+  const rs = S.tx.filter(t=>t.type==='income' && !t.loanParts && (t.loanId || t.note==='παραπάνω από τα δανεικά')).sort((a,b)=>(a.created||0)-(b.created||0) || a.id.localeCompare(b.id));
+  const groups = []; for (const t of rs){ const g = groups.find(g=>g[0].place===t.place && g[0].date===t.date && g[0].accountId===t.accountId && Math.abs((t.created||0)-(g[g.length-1].created||0))<3000); g ? g.push(t) : groups.push([t]); }
+  let changed = false;
+  for (const g of groups){ if (g.length<2 || !g.some(t=>t.loanId)) continue;
+    const keep = g.find(t=>t.loanId); const parts = {}; let extra = 0;
+    for (const t of g){ if (t.loanId) parts[t.loanId] = Math.round(((parts[t.loanId]||0)+t.amount)*100)/100; else extra += t.amount; }
+    Object.assign(keep, {amount: Math.round(g.reduce((s,t)=>s+t.amount,0)*100)/100, loanParts: parts, category:'Επιστροφή', note: extra ? `+${fmt(extra)} παραπάνω από τα δανεικά` : (keep.note||'')});
+    const drop = new Set(g.filter(t=>t!==keep).map(t=>t.id)); S.tx = S.tx.filter(t=>!drop.has(t.id)); changed = true; }
+  return changed;
+}
 const loanLeft = l => Math.max(0, Math.round((l.amount - loanBack(l))*100)/100);
 const openLoans = () => S.tx.filter(t=>t.loan && loanLeft(t)>0).sort(sortTx);
 const loansTotal = () => Math.round(openLoans().reduce((s,l)=>s+loanLeft(l),0)*100)/100;
@@ -900,11 +920,7 @@ function formRepay(l){
     const parts = amts.map((a,k)=>({a, acc:accs[k]})).filter(x=>x.a>0);
     let tot = Math.round(parts.reduce((s,x)=>s+x.a,0)*100)/100;
     if (!tot){ toast('Βάλε ποσό'); return false; }
-    let ids = [];
-    for (const pt of parts){ let left = pt.a;
-      for (const ln of loans){ if (left<=0) break; const take = Math.min(left, loanLeft(ln)); if (take<=0) continue;
-        ids.push(repayLoan(ln, Math.round(take*100)/100, pt.acc, fd.get('date'), true)); left = Math.round((left-take)*100)/100; }
-      if (left>0){ const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount:left, accountId:pt.acc, toAccountId:'', place:who, category:'Επιστροφή', emoji:'', date:fd.get('date')||today(), note:'παραπάνω από τα δανεικά'}); flashId = id; } }
+    for (const pt of parts) repayPerson(loans, pt.a, pt.acc, fd.get('date'));
     save(); render();
     const still = Math.round(loans.reduce((s,x)=>s+loanLeft(x),0)*100)/100;
     const extra = Math.round((tot-owed)*100)/100;
@@ -2362,8 +2378,7 @@ function aiSend(){
       AI.log.push({undo:'tx:'+id, html:`✓ Δανεικά σε <b>${esc(p.person)}</b>: <b style="color:var(--loan)">${fmt(p.amount)}</b><br><small class="faint">${esc(accById(p.accountId)?.name||'')}: ${fmt(balance(p.accountId))} · σου χρωστάνε συνολικά <b style="color:var(--loan)">+${fmt(loansTotal())}</b></small>`});
     }
     if (p.kind==='repay'){
-      let left = p.amount; const ids = [];
-      for (const lid of p.loans){ if (left<=0) break; const l = S.tx.find(x=>x.id===lid); if (!l) continue; const part = Math.min(left, loanLeft(l)); if (part<=0) continue; ids.push(repayLoan(l, part, p.accountId, p.date)); left = Math.round((left-part)*100)/100; }
+      const ids = [repayPerson(p.loans.map(id=>S.tx.find(x=>x.id===id)).filter(Boolean), p.amount, p.accountId, p.date)]; save();
       const still = Math.round(S.tx.filter(x=>p.loans.includes(x.id)).reduce((s,l)=>s+loanLeft(l),0)*100)/100;
       AI.log.push({undo:'txs:'+ids.join(','), html:`✓ Επιστροφή από <b>${esc(p.person)}</b>: <b>+${fmt(p.amount)}</b><br><small class="faint">${still>0?`χρωστάει ακόμα ${fmt(still)}`:'εξοφλήθηκε ✓'} · σύνολο δανεικών +${fmt(loansTotal())}</small>`});
     }
@@ -2533,7 +2548,7 @@ function startAscii(){
 }
 function stopAscii(){ if (asciiRaf) cancelAnimationFrame(asciiRaf); asciiRaf = null; }
 
-buildSnap(); applyTheme(); processSubs(); newsBoot(); render(); Sync.paint(); Sync.run();
+buildSnap(); applyTheme(); processSubs(); if (mergeRepays()) save(); newsBoot(); render(); Sync.paint(); Sync.run();
 setInterval(()=>{ if (!document.hidden) Sync.run(); }, 45000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
