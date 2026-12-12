@@ -272,6 +272,8 @@ textarea.inp{resize:vertical;line-height:1.5}
 .moresubs span{font-weight:800;white-space:nowrap}.moresubs small{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.moresubs b{color:var(--neg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .splitrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;margin-bottom:8px}
 .splitrow .iconbtn[hidden]{display:none}
+.pairbox{padding:14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--line-soft);font-size:13px;line-height:1.5}.pairbox span{display:block;color:var(--muted);margin-top:2px}
+.qrbox{display:grid;place-items:center;aspect-ratio:1;max-width:260px;margin:4px auto 14px;padding:10px;border-radius:18px;background:#fff}.qrbox svg{width:100%;height:100%}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dside{display:contents}
 .bento .c-today{order:-1}
@@ -811,6 +813,22 @@ const Sync = (() => {
       }
       saveCfg(); await run(); return !!g;
     },
+    // link/QR to connect another device: token+gist locked with the same encryption password
+    async pairCode(){
+      if (!cfg.gistId) throw new Error('Δεν είναι συνδεδεμένο');
+      const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await deriveKey(cfg.pass, salt), new TextEncoder().encode(JSON.stringify({t:cfg.token, g:cfg.gistId})));
+      const u8 = new Uint8Array(28 + ct.byteLength); u8.set(salt,0); u8.set(iv,16); u8.set(new Uint8Array(ct),28);
+      return b64(u8).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    },
+    async connectPair(code, pass){
+      code = String(code||'').trim(); const m = code.match(/pair=([A-Za-z0-9_-]+)/); if (m) code = m[1];
+      if (!/^[A-Za-z0-9_-]{40,}$/.test(code)) throw new Error('Ο κωδικός σύνδεσης δεν είναι σωστός');
+      const u8 = unb64(code.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((code.length+3)%4));
+      let d; try { d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:u8.slice(16,28)}, await deriveKey(pass, u8.slice(0,16)), u8.slice(28)))); }
+      catch(e){ throw new Error('Λάθος κωδικός κρυπτογράφησης'); }
+      return this.connect(d.t, pass);
+    },
     disconnect(){ cfg = {}; try { localStorage.removeItem(CFG_KEY); } catch(e){} state = 'off'; paint(); }
   };
 })();
@@ -828,17 +846,21 @@ function formSync(){
       ${Sync.msg?`<p class="hint" style="color:var(--neg)">${esc(Sync.msg)}</p>`:''}
       <p class="hint">Τα δεδομένα σου αποθηκεύονται κρυπτογραφημένα σε ένα ιδιωτικό gist στο GitHub σου και ενημερώνονται αυτόματα σε κάθε αλλαγή.</p>
       <button type="button" class="linkbtn danger" data-sync-off>${svg('x')}Αποσύνδεση αυτής της συσκευής</button></div>
+      <button type="button" class="btn" data-pair style="width:100%;justify-content:center;margin-bottom:6px">${svg('plus')}Σύνδεσε κι άλλη συσκευή (QR / link)</button>
       <div class="actions"><button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button class="btn primary">${svg('reload')}Συγχρονισμός τώρα</button></div>`,
       ()=>{ Sync.run(); toast('Συγχρονισμός…'); });
     Sync.paint();
+    sheet.querySelector('[data-pair]').onclick = ()=> formPairShow();
     sheet.querySelector('[data-sync-off]').onclick = ()=>{ if (confirm('Αποσύνδεση αυτής της συσκευής από τον συγχρονισμό; Τα δεδομένα μένουν εδώ.')){ Sync.disconnect(); closeModal(); render(); } };
     return;
   }
   openModal(`<h2>Συγχρονισμός PC ↔ κινητό</h2>
-    <p class="muted" style="font-size:13px;line-height:1.6;margin-top:-6px">Κάνε το ίδιο σε κάθε συσκευή, με το ίδιο token και τον ίδιο κωδικό.</p>
+    <div class="pairbox"><b>Έχεις ήδη συνδέσει άλλη συσκευή;</b><span>Εκεί πάτα ☁️ → «Σύνδεσε κι άλλη συσκευή» και σκάναρε το QR με την κάμερα. Ή επικόλλησε εδώ το link:</span>
+      <div class="row" style="gap:8px;flex-wrap:nowrap;margin-top:8px"><input class="inp" id="pairIn" placeholder="https://…#pair=…" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn sm primary" data-pairgo>Συνέχεια</button></div></div>
+    <p class="muted" style="font-size:13px;line-height:1.6;margin:14px 0 6px"><b>Πρώτη φορά;</b> Αυτό γίνεται μόνο στην πρώτη συσκευή. Τις υπόλοιπες τις συνδέεις με QR.</p>
     <ol class="muted" style="font-size:13px;line-height:1.7;padding-left:18px;margin:0 0 14px">
       <li>Άνοιξε <a href="https://github.com/settings/tokens/new?scopes=gist&description=SP%20Wallet" target="_blank" rel="noopener" style="color:var(--accent-2)">αυτό το link</a>, βάλε Expiration «No expiration» και πάτα <b>Generate token</b>.</li>
-      <li>Αντέγραψε το token (ξεκινά με <code>ghp_</code>) και κράτα το κάπου, θα το χρειαστείς και στο κινητό.</li>
+      <li>Αντέγραψε το token (ξεκινά με <code>ghp_</code>) και επικόλλησέ το παρακάτω.</li>
       <li>Διάλεξε έναν κωδικό κρυπτογράφησης. Αν τον ξεχάσεις, τα δεδομένα στο cloud δεν ανοίγουν.</li>
     </ol>
     <div class="field"><label>GitHub token</label><input class="inp" name="token" required placeholder="ghp_…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
@@ -851,6 +873,34 @@ function formSync(){
         .catch(e => { document.getElementById('syncErr').textContent = e.message; btn.disabled = false; btn.textContent = 'Σύνδεση'; });
       return false;
     });
+  sheet.querySelector('[data-pairgo]').onclick = ()=>{ const v = document.getElementById('pairIn').value; if (!/pair=|^[A-Za-z0-9_-]{40,}$/.test(v.trim())){ toast('Επικόλλησε το link από την άλλη συσκευή'); return; } formPairJoin(v); };
+}
+let qrLib = null;
+function loadQR(){ return qrLib || (qrLib = new Promise((res,rej)=>{ const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ()=>res(window.qrcode); sc.onerror = rej; document.head.appendChild(sc); })); }
+async function formPairShow(){
+  let code; try { code = await Sync.pairCode(); } catch(e){ toast(e.message); return; }
+  const url = location.origin + location.pathname + '#pair=' + code;
+  openModal(`<h2>Σύνδεσε άλλη συσκευή</h2>
+    <p class="muted" style="font-size:13px;line-height:1.6;margin-top:-6px">Σκάναρε το QR με την κάμερα του κινητού (ή στείλε το link στο λάπτοπ). Εκεί βάλε μόνο τον <b>ίδιο κωδικό κρυπτογράφησης</b>.</p>
+    <div class="qrbox" id="qrBox"><span class="faint">…</span></div>
+    <button type="button" class="btn" data-paircopy style="width:100%;justify-content:center">Αντιγραφή link</button>
+    <p class="hint" style="margin-top:10px">Το QR είναι κλειδωμένο με τον κωδικό σου: χωρίς αυτόν δεν ανοίγει, οπότε δεν πειράζει αν το δει κάποιος.</p>
+    <div class="actions"><button type="button" class="btn primary" onclick="closeModal()">Έτοιμο</button></div>`, ()=>{});
+  sheet.querySelector('[data-paircopy]').onclick = ()=>{ (navigator.clipboard?.writeText(url) || Promise.reject()).then(()=>toast('Το link αντιγράφηκε')).catch(()=>prompt('Αντέγραψε το link:', url)); };
+  try { const qrcode = await loadQR(); const q = qrcode(0, 'L'); q.addData(url); q.make(); document.getElementById('qrBox').innerHTML = q.createSvgTag({cellSize:4, margin:3, scalable:true}); }
+  catch(e){ document.getElementById('qrBox').innerHTML = '<span class="faint">Το QR δεν φόρτωσε, χρησιμοποίησε το link</span>'; }
+}
+function formPairJoin(code){
+  if (Sync.on){ toast('Αυτή η συσκευή είναι ήδη συνδεδεμένη'); return; }
+  openModal(`<h2>Σύνδεση με την άλλη συσκευή σου</h2>
+    <p class="muted" style="font-size:13px;line-height:1.6;margin-top:-6px">Βάλε τον κωδικό κρυπτογράφησης που έχεις και στην άλλη συσκευή. Μετά θα κατέβουν όλα αυτόματα.</p>
+    <div class="field"><label>Κωδικός κρυπτογράφησης</label><input class="inp" name="pass" type="password" required autofocus></div>
+    <p class="hint" id="syncErr" style="color:var(--neg)"></p>
+    <div class="actions"><button type="button" class="btn ghost" onclick="closeModal()">Άκυρο</button><button class="btn primary" id="syncGo">Σύνδεση</button></div>`,
+    (fd)=>{ const btn = document.getElementById('syncGo'); btn.disabled = true; btn.textContent = 'Σύνδεση…';
+      Sync.connectPair(code, fd.get('pass')).then(()=>{ closeModal(); render(); toast('Συνδέθηκε ✓ Τα δεδομένα σου ήρθαν'); })
+        .catch(e=>{ document.getElementById('syncErr').textContent = e.message; btn.disabled = false; btn.textContent = 'Σύνδεση'; });
+      return false; });
 }
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 const today = () => ymd(new Date());
@@ -983,6 +1033,8 @@ const VIEWS = [
 const SHORT = {dash:'Αρχική',agenda:'Ατζέντα',accounts:'Λογαριασμοί',tx:'Κινήσεις',subs:'Συνδρομές',notes:'Σημειώσεις',projects:'Projects'};
 const V = (k) => VIEWS.find(v=>v[0]===k);
 let view = 'dash', noteOpen = null;
+let pairPending = null;
+(function(){ const m = location.hash.match(/^#pair=([A-Za-z0-9_-]+)/); if (m){ pairPending = m[1]; history.replaceState(null,'',location.pathname+location.search); } })();
 (function(){ const [v,id] = location.hash.slice(1).split('/'); if (VIEWS.some(x=>x[0]===v)) view = v; if (v==='notes' && id) noteOpen = id; })();
 let enterNext = true, flashId = null;
 function go(v, sub){ view = v; noteOpen = sub||null; history.replaceState(null,'','#'+v+(sub?'/'+sub:'')); enterNext = true; render(); window.scrollTo({top:0, behavior: RM?'auto':'smooth'}); }
@@ -1220,6 +1272,10 @@ function loansCard(){
 }
 /* ---------- Τι νέο (bell) ---------- */
 const CHANGELOG = [
+  {id:13, date:'2026-12-12', title:'Σύνδεση κινητού με QR', items:[
+    'Στον υπολογιστή πάτα το συννεφάκι ☁️ και μετά «Σύνδεσε κι άλλη συσκευή»: βγαίνει ένα QR.',
+    'Το σκανάρεις με την κάμερα του κινητού, βάζεις μόνο τον κωδικό κρυπτογράφησης και κατεβαίνουν όλα. Χωρίς token.',
+    'Για λάπτοπ: «Αντιγραφή link», το στέλνεις στον εαυτό σου και το ανοίγεις εκεί.']},
   {id:12, date:'2026-12-12', title:'Επιστροφή δανεικών σε κομμάτια', items:[
     'Πατώντας «Επιστροφή» γράφεις ακριβώς πόσα σου έδωσε και σε ποιον λογαριασμό μπήκαν.',
     'Αν σου τα έδωσε μοιρασμένα (π.χ. 60€ μετρητά και 40€ στην τράπεζα), πάτα «Κάποια αλλιώς» και βάλε και τα δύο.',
@@ -2548,7 +2604,7 @@ function startAscii(){
 }
 function stopAscii(){ if (asciiRaf) cancelAnimationFrame(asciiRaf); asciiRaf = null; }
 
-buildSnap(); applyTheme(); processSubs(); if (mergeRepays()) save(); newsBoot(); render(); Sync.paint(); Sync.run();
+buildSnap(); applyTheme(); processSubs(); if (mergeRepays()) save(); if (pairPending) setTimeout(()=>formPairJoin(pairPending), 300); else newsBoot(); render(); Sync.paint(); Sync.run();
 setInterval(()=>{ if (!document.hidden) Sync.run(); }, 45000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
