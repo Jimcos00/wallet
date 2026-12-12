@@ -288,6 +288,7 @@ textarea.inp{resize:vertical;line-height:1.5}
 .splitrow .iconbtn[hidden]{display:none}
 .pairbox{padding:14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--line-soft);font-size:13px;line-height:1.5}.pairbox span{display:block;color:var(--muted);margin-top:2px}
 .qrbox{display:grid;place-items:center;aspect-ratio:1;max-width:260px;margin:4px auto 14px;padding:10px;border-radius:18px;background:#fff}.qrbox svg{width:100%;height:100%}
+.pstate{display:block;color:var(--accent-2)!important;font-weight:700;margin-top:2px}.pstate:empty{display:none}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dside{display:contents}
 .bento .c-today{order:-1}
@@ -709,7 +710,7 @@ const ACC_TYPES = {cash:'Μετρητά',bank:'Τράπεζα',card:'Κάρτα'
 
 let S = load();
 if (S.settings.name===undefined && S.accounts.length) S.settings.name = 'Spyrlidis';
-function blank(){ return {accounts:[], tx:[], subs:[], notes:[], events:[], cats:[], deleted:{}, settings:{currency:'EUR', budget:0}}; }
+function blank(){ return {accounts:[], tx:[], subs:[], notes:[], events:[], cats:[], projs:[], deleted:{}, settings:{currency:'EUR', budget:0}}; }
 const THEMES = [['sage','Sage','linear-gradient(135deg,#d9be93,#4fd1a5 55%,#1c2d32)'],['amethyst','Amethyst','linear-gradient(135deg,#c9c2e3,#8b7cc7 40%,#2a1e4d)']];
 function applyTheme(){ const t = S.settings.theme || 'amethyst'; document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t==='amethyst' ? '#0e0b1d' : '#1d2f33'; }
 function toggleTheme(){ S.settings.theme = (S.settings.theme||'amethyst')==='amethyst' ? 'sage' : 'amethyst'; save(); applyTheme(); render(); toast('Θέμα: '+THEMES.find(x=>x[0]===S.settings.theme)[1]); }
@@ -717,8 +718,8 @@ function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.accounts) return Object.assign(blank(), d); } catch(e){}
   return blank();
 }
-const APP_VER = 9;
-const COLLS = ['accounts','tx','subs','notes','events','cats'];
+const APP_VER = 10;
+const COLLS = ['accounts','tx','subs','notes','events','cats','projs'];
 let snap = new Map();
 const recJson = (r) => JSON.stringify(Object.assign({}, r, {_u:0}));
 function buildSnap(){ snap = new Map(); for (const c of COLLS) for (const r of S[c]) snap.set(c+':'+r.id, recJson(r)); snap.set('settings', recJson(S.settings)); }
@@ -748,11 +749,12 @@ function mergeStates(a, b){
 
 /* ============ sync: encrypted file in a private GitHub Gist ============ */
 const Sync = (() => {
-  const CFG_KEY = 'spyr.sync.v1', FILE = 'spyr-wallet.enc.json', DESC = 'SP Wallet sync (encrypted)';
+  const CFG_KEY = 'spyr.sync.v1', FILE = 'spyr-wallet.enc.json', DESC = 'SP Wallet sync (encrypted)', PDESC = 'SP Wallet projects (encrypted)';
+  const bigB64 = (u8) => { let s = ''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); };
   let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch(e){}
   let state = cfg.gistId ? 'idle' : 'off', msg = '', timer = null, busy = false, again = false, keyCache = null;
   const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch(e){} };
-  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const b64 = (buf) => bigB64(new Uint8Array(buf));
   const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function deriveKey(pass, salt){
     const sk = b64(salt);
@@ -843,6 +845,31 @@ const Sync = (() => {
       catch(e){ throw new Error('Λάθος κωδικός κρυπτογράφησης'); }
       return this.connect(d.t, pass);
     },
+    // project zips: one extra private gist, each zip encrypted with the same password
+    async putBlob(id, blob){
+      if (!cfg.gistId) return false;
+      const raw = new Uint8Array(await blob.arrayBuffer());
+      if (raw.length > PROJ_MAX) throw new Error('μεγάλο');
+      const salt = cfg.salt ? unb64(cfg.salt) : crypto.getRandomValues(new Uint8Array(16)); cfg.salt = b64(salt);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await deriveKey(cfg.pass, salt), raw));
+      const content = JSON.stringify({v:1, salt:cfg.salt, iv:b64(iv), ct:bigB64(ct)});
+      const files = {[id+'.zip.enc']: {content}};
+      if (!cfg.projGist){ const list = await gh('/gists?per_page=100'); const g = list.find(x=>x.description===PDESC);
+        if (g) cfg.projGist = g.id; else { cfg.projGist = (await gh('/gists', {method:'POST', body:JSON.stringify({description:PDESC, public:false, files})})).id; saveCfg(); return true; }
+        saveCfg(); }
+      await gh('/gists/'+cfg.projGist, {method:'PATCH', body:JSON.stringify({files})}); return true;
+    },
+    async getBlob(id){
+      if (!cfg.gistId) return null;
+      if (!cfg.projGist){ const list = await gh('/gists?per_page=100'); const g = list.find(x=>x.description===PDESC); if (!g) return null; cfg.projGist = g.id; saveCfg(); }
+      const g = await gh('/gists/'+cfg.projGist); const f = g.files[id+'.zip.enc']; if (!f) return null;
+      const txt = f.truncated || !f.content ? await (await fetch(f.raw_url, {cache:'no-store'})).text() : f.content;
+      const d = JSON.parse(txt);
+      const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(d.iv)}, await deriveKey(cfg.pass, unb64(d.salt)), unb64(d.ct));
+      return new Blob([pt], {type:'application/zip'});
+    },
+    async delBlob(id){ if (!cfg.gistId || !cfg.projGist) return; try { await gh('/gists/'+cfg.projGist, {method:'PATCH', body:JSON.stringify({files:{[id+'.zip.enc']: null}})}); } catch(e){} },
     disconnect(){ cfg = {}; try { localStorage.removeItem(CFG_KEY); } catch(e){} state = 'off'; paint(); }
   };
 })();
@@ -1286,6 +1313,10 @@ function loansCard(){
 }
 /* ---------- Τι νέο (bell) ---------- */
 const CHANGELOG = [
+  {id:14, date:'2026-12-12', title:'Τα projects περνάνε σε όλες τις συσκευές', items:[
+    'Αν έχεις ενεργό τον συγχρονισμό ☁️, κάθε zip στα Projects ανεβαίνει κρυπτογραφημένο και εμφανίζεται μόνο του στο λάπτοπ και στο κινητό.',
+    'Αλλαγές (νέα έκδοση zip, όνομα, σημειώσεις, διαγραφή) περνάνε κι αυτές παντού.',
+    'Όριο 7 MB ανά project· τα μεγαλύτερα μένουν μόνο στη συσκευή που τα ανέβασες.']},
   {id:13, date:'2026-12-12', title:'Σύνδεση κινητού με QR', items:[
     'Στον υπολογιστή πάτα το συννεφάκι ☁️ και μετά «Σύνδεσε κι άλλη συσκευή»: βγαίνει ένα QR.',
     'Το σκανάρεις με την κάμερα του κινητού, βάζεις μόνο τον κωδικό κρυπτογράφησης και κατεβαίνουν όλα. Χωρίς token.',
@@ -1915,9 +1946,30 @@ function importData(){
 
 /* ============ projects ============ */
 let projMeta = [];
+const PROJ_MAX = 7*1024*1024; // gist raw files above ~10MB (after base64) don't come back whole
+const projBusy = new Map(); // id -> 'up' | 'down' | 'err' | 'big'
+const projRec = (p) => ({id:p.id, name:p.name, notes:p.notes||'', size:p.size, files:p.files, created:p.created, updated:p.updated});
+function projSyncMeta(p, newBlob){ const r = projRec(p); if (newBlob) r.cloud = false; const i = (S.projs=S.projs||[]).findIndex(x=>x.id===p.id); if (i<0) S.projs.push(r); else Object.assign(S.projs[i], r); save(); }
+async function projUpload(p){
+  if (!Sync.on) return;
+  if (p.size > PROJ_MAX){ projBusy.set(p.id,'big'); return; }
+  projBusy.set(p.id,'up'); projPaint();
+  try { await Sync.putBlob(p.id, p.blob); projBusy.delete(p.id); const r = S.projs.find(x=>x.id===p.id); if (r && !r.cloud){ r.cloud = true; save(); } }
+  catch(e){ console.warn(e); projBusy.set(p.id, e.message==='μεγάλο'?'big':'err'); }
+  projPaint();
+}
+async function projDownload(r){
+  if (projBusy.get(r.id)==='down') return; projBusy.set(r.id,'down'); projPaint();
+  try { const blob = await Sync.getBlob(r.id); if (!blob) throw new Error('δεν βρέθηκε');
+    await DB.put(Object.assign({}, r, {blob})); siteCache.delete(r.id); navigator.serviceWorker?.controller?.postMessage({zipFlush:r.id}); projBusy.delete(r.id);
+    if (view==='projects') render(); }
+  catch(e){ console.warn(e); projBusy.set(r.id,'err'); projPaint(); }
+}
+function projPaint(){ document.querySelectorAll('[data-pstate]').forEach(el=>{ const st = projBusy.get(el.dataset.pstate); const r = (S.projs||[]).find(x=>x.id===el.dataset.pstate);
+  el.innerHTML = st==='up'?'☁️ ανεβαίνει…':st==='down'?'☁️ κατεβαίνει…':st==='err'?'⚠️ δεν συγχρονίστηκε':st==='big'?'μόνο εδώ (πάνω από 7 MB)':(r&&r.cloud?'☁️ σε όλες τις συσκευές':Sync.on?'':''); }); }
 function vProjects(){
   return `<div class="top rise"><div><h1>Projects</h1><p>Ανέβασε το zip ενός site και δες το αμέσως σε desktop, tablet και κινητό</p></div><button class="btn primary" data-act="pickZip">${svg('plus')}Νέο project</button></div>
-  <div class="drop rise" id="drop"><b>Σύρε εδώ ένα .zip</b> ή πάτα για επιλογή · τα αρχεία μένουν μόνο σε αυτή τη συσκευή</div>
+  <div class="drop rise" id="drop"><b>Σύρε εδώ ένα .zip</b> ή πάτα για επιλογή · ${Sync.on?'συγχρονίζονται κρυπτογραφημένα και στις άλλες συσκευές σου (έως 7 MB)':'τα αρχεία μένουν σε αυτή τη συσκευή (ενεργοποίησε ☁️ για να περνάνε και στις άλλες)'}</div>
   <div class="projs" id="projs"><div class="empty">Φόρτωση…</div></div>`;
 }
 async function hydrateProjects(){
@@ -1926,20 +1978,32 @@ async function hydrateProjects(){
   drop.ondragover = e=>{ e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = ()=>drop.classList.remove('over');
   drop.ondrop = e=>{ e.preventDefault(); drop.classList.remove('over'); [...e.dataTransfer.files].forEach(f=>addZip(f)); };
-  try { projMeta = (await DB.all()).sort((a,b)=>b.updated-a.updated); } catch(e){ projMeta = []; }
-  for (const p of projMeta) if (badName(p.name)){ try { const z = await JSZip.loadAsync(p.blob); const fs = Object.values(z.files).filter(f=>!f.dir && !ZIP_JUNK.test(f.name));
+  let local = []; try { local = await DB.all(); } catch(e){}
+  // reconcile with the synced list: deletions from other devices, new local ones, newer versions elsewhere
+  S.projs = S.projs || []; let dirty = false;
+  for (const p of local){ const r = S.projs.find(x=>x.id===p.id);
+    if (!r){ if (S.deleted && S.deleted['projs:'+p.id]){ await DB.del(p.id); p._gone = true; continue; } S.projs.push(projRec(p)); dirty = true; if (Sync.on) projUpload(p); }
+    else if (r.updated > p.updated && r.cloud && Sync.on) { projDownload(r); }
+    else { if (r.name!==p.name || (r.notes||'')!==(p.notes||'')){ p.name = r.name; p.notes = r.notes; DB.put(p); } if (Sync.on && !r.cloud && !projBusy.has(p.id)) projUpload(p); } }
+  if (dirty) save();
+  local = local.filter(p=>!p._gone);
+  const remoteOnly = Sync.on ? S.projs.filter(r=>!local.some(p=>p.id===r.id) && r.cloud) : [];
+  remoteOnly.forEach(r=>projDownload(r));
+  projMeta = [...local, ...remoteOnly.map(r=>Object.assign({remote:true}, r))].sort((a,b)=>b.updated-a.updated);
+  for (const p of projMeta) if (!p.remote && badName(p.name)){ try { const z = await JSZip.loadAsync(p.blob); const fs = Object.values(z.files).filter(f=>!f.dir && !ZIP_JUNK.test(f.name));
     const tops = new Set(fs.map(f=>f.name.split('/')[0])); const nm = tops.size===1 && fs.every(f=>f.name.includes('/')) ? [...tops][0] : null;
     if (nm){ p.name = nm; const full = await DB.get(p.id); full.name = nm; await DB.put(full); } } catch(e){} }
   const el = document.getElementById('projs'); if (!el) return;
   if (!projMeta.length){ el.innerHTML = '<div class="glass card empty rise" style="grid-column:1/-1">Κανένα project ακόμα. Ανέβασε το πρώτο σου zip.</div>'; return; }
   el.innerHTML = projMeta.map((p,i)=>`<div class="glass proj tilt" style="animation:rise .8s var(--ease) both;animation-delay:${i*60}ms">
     <div class="thumb" data-act="openProj" data-id="${p.id}"><div class="ph">${esc((p.name[0]||'?').toUpperCase())}</div></div>
-    <div class="body"><div class="between"><div style="min-width:0"><b>${esc(p.name)}</b><small>${p.files} αρχεία · ${(p.size/1024/1024).toFixed(2)} MB · ${new Date(p.updated).toLocaleDateString('el-GR')}</small></div>
+    <div class="body"><div class="between"><div style="min-width:0"><b>${esc(p.name)}</b><small>${p.files} αρχεία · ${(p.size/1024/1024).toFixed(2)} MB · ${new Date(p.updated).toLocaleDateString('el-GR')}</small><small class="pstate" data-pstate="${p.id}"></small></div>
       <div class="row" style="gap:6px"><button class="iconbtn" data-act="editProj" data-id="${p.id}" title="Μετονομασία / σημειώσεις">${svg('edit')}</button><button class="iconbtn" data-act="delProj" data-id="${p.id}" title="Διαγραφή">${svg('trash')}</button></div></div>
       ${p.notes?`<small style="margin-top:8px">${esc(p.notes)}</small>`:''}
-      <div class="row" style="margin-top:12px;gap:8px"><button class="btn sm primary" data-act="openProj" data-id="${p.id}">Preview</button><button class="btn sm" data-act="replaceZip" data-id="${p.id}">Νέα έκδοση zip</button></div>
+      <div class="row" style="margin-top:12px;gap:8px">${p.remote?`<button class="btn sm" disabled>Κατεβαίνει από το cloud…</button>`:`<button class="btn sm primary" data-act="openProj" data-id="${p.id}">Preview</button>`}<button class="btn sm" data-act="replaceZip" data-id="${p.id}">Νέα έκδοση zip</button></div>
     </div></div>`).join('');
-  for (const p of projMeta){
+  projPaint();
+  for (const p of projMeta){ if (p.remote) continue;
     const th = el.querySelector(`.thumb[data-id="${p.id}"]`); if (!th) continue;
     try { const site = await buildSite(p.id); if (!site.entry) continue;
       const f = document.createElement('iframe'); f.setAttribute('sandbox','allow-same-origin'); f.setAttribute('loading','lazy'); f.src = site.render(site.entry); th.appendChild(f);
@@ -1971,6 +2035,7 @@ async function addZip(file, replaceId){
     const old = replaceId ? await DB.get(replaceId) : null;
     const p = { id: replaceId||uid(), name: old?.name || await zipName(zip, files, file.name), notes: old?.notes||'', blob:file, size:file.size, files:files.length, created: old?.created||Date.now(), updated:Date.now() };
     await DB.put(p); siteCache.delete(p.id); navigator.serviceWorker?.controller?.postMessage({zipFlush:p.id});
+    projSyncMeta(p, true); projUpload(p);
     toast(replaceId?'Ενημερώθηκε το project':'Προστέθηκε το project'); if (view==='projects') render();
   } catch(e){ console.error(e); toast('Δεν άνοιξε το zip'); }
 }
@@ -1989,11 +2054,11 @@ function editProj(id){
   const p = projMeta.find(x=>x.id===id); if (!p) return;
   openModal(`<h2>Project</h2><div class="field"><label>Όνομα</label><input class="inp" name="name" value="${esc(p.name)}" required autofocus></div>
     <div class="field"><label>Σημειώσεις (πελάτης, κατάσταση, τιμή…)</label><textarea class="inp" name="notes" rows="3">${esc(p.notes)}</textarea></div>${actions()}`,
-    (fd)=>{ (async()=>{ const full = await DB.get(id); full.name = fd.get('name').trim(); full.notes = fd.get('notes').trim(); await DB.put(full); render(); })(); });
+    (fd)=>{ (async()=>{ const full = await DB.get(id); full.name = fd.get('name').trim(); full.notes = fd.get('notes').trim(); await DB.put(full); projSyncMeta(full); render(); })(); });
 }
 async function delProj(id){
   const p = projMeta.find(x=>x.id===id); if (!p || !confirm(`Διαγραφή project "${p.name}";`)) return;
-  await DB.del(id); siteCache.delete(id); render();
+  await DB.del(id); siteCache.delete(id); S.projs = (S.projs||[]).filter(x=>x.id!==id); save(); Sync.delBlob(id); render();
 }
 
 /* turn a zip into a browsable site using blob: URLs */
