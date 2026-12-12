@@ -270,6 +270,8 @@ textarea.inp{resize:vertical;line-height:1.5}
 .moresubs{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:14px;border-radius:14px;border:1px dashed var(--line-soft);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:left;transition:background .2s}
 .moresubs:hover{background:rgba(255,255,255,.1)}
 .moresubs span{font-weight:800;white-space:nowrap}.moresubs small{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.moresubs b{color:var(--neg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.splitrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.splitrow .iconbtn[hidden]{display:none}
 .cat b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dside{display:contents}
 .bento .c-today{order:-1}
@@ -880,17 +882,54 @@ const loanLeft = l => Math.max(0, Math.round((l.amount - loanBack(l))*100)/100);
 const openLoans = () => S.tx.filter(t=>t.loan && loanLeft(t)>0).sort(sortTx);
 const loansTotal = () => Math.round(openLoans().reduce((s,l)=>s+loanLeft(l),0)*100)/100;
 function formRepay(l){
-  const left = loanLeft(l);
-  openModal(`<h2>Επιστροφή δανεικών</h2><p class="muted" style="margin-top:-6px;font-size:13px">${esc(l.place||'Δανεικά')} σου χρωστάει <b style="color:var(--loan)">${fmt(left)}</b> από ${fmtDate(l.date)}</p>
-    <div class="field"><label>Πόσα σου έδωσε πίσω (€)</label><input class="inp amount-inp" name="amount" inputmode="decimal" value="${String(left).replace('.',',')}" required autofocus></div>
-    <div class="two"><div class="field"><label>Σε λογαριασμό</label><select class="inp" name="accountId">${accOptions(l.accountId)}</select></div>
-    <div class="field"><label>Ημερομηνία</label><input class="inp" type="date" name="date" value="${today()}" required></div></div>${actions()}`,
-  (fd)=>{ const amount = Math.abs(num(fd.get('amount'))); if (!amount){ toast('Βάλε ποσό'); return false; }
-    repayLoan(l, amount, fd.get('accountId'), fd.get('date')); render(); });
+  const who = (l.place||'').trim();
+  const loans = openLoans().filter(x=>(x.place||'').trim()===who).sort((a,b)=>a.date.localeCompare(b.date));
+  if (!loans.length) loans.push(l);
+  const owed = Math.round(loans.reduce((s,x)=>s+loanLeft(x),0)*100)/100;
+  const dec = v => String(v).replace('.',',');
+  const row = (amt, acc) => `<div class="splitrow"><input class="inp" name="amount" inputmode="decimal" placeholder="0,00" value="${amt}"><select class="inp" name="accountId">${accOptions(acc)}</select><button type="button" class="iconbtn" data-splitdel title="Αφαίρεση">${svg('x')}</button></div>`;
+  openModal(`<h2>Επιστροφή από ${esc(who||'—')}</h2><p class="muted" style="margin-top:-6px;font-size:13px">Σου χρωστάει <b style="color:var(--loan)">${fmt(owed)}</b>${loans.length>1?` από ${loans.length} φορές`:` από ${fmtDate(loans[0].date)}`}</p>
+    <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Πόσα σου έδωσε και πού μπήκαν <span class="chips"><button type="button" class="linkbtn" data-splitall style="margin:0;padding:2px 8px">Όλα (${fmt(owed)})</button></span></label>
+      <div id="splits">${row(dec(owed), l.accountId)}</div>
+      <button type="button" class="linkbtn" data-splitadd style="margin:6px 0 0">${svg('plus')}Κάποια αλλιώς (π.χ. μισά μετρητά, μισά Revolut)</button>
+      <p class="hint" id="splitSum" style="margin:8px 0 0"></p></div>
+    <div class="field"><label>Ημερομηνία</label><input class="inp" type="date" name="date" value="${today()}" required></div>${actions()}`,
+  (fd)=>{
+    const amts = fd.getAll('amount').map(v=>Math.abs(num(v))), accs = fd.getAll('accountId');
+    const parts = amts.map((a,k)=>({a, acc:accs[k]})).filter(x=>x.a>0);
+    let tot = Math.round(parts.reduce((s,x)=>s+x.a,0)*100)/100;
+    if (!tot){ toast('Βάλε ποσό'); return false; }
+    if (tot > owed + 0.001){ toast(`Σου χρωστάει μόνο ${fmt(owed)}`); return false; }
+    let ids = [];
+    for (const pt of parts){ let left = pt.a;
+      for (const ln of loans){ if (left<=0) break; const take = Math.min(left, loanLeft(ln)); if (take<=0) continue;
+        ids.push(repayLoan(ln, Math.round(take*100)/100, pt.acc, fd.get('date'), true)); left = Math.round((left-take)*100)/100; } }
+    save(); render();
+    const still = Math.round(loans.reduce((s,x)=>s+loanLeft(x),0)*100)/100;
+    toast(still>0 ? `+${fmt(tot)} από ${who} · χρωστάει ακόμα ${fmt(still)}` : `${who}: εξοφλήθηκε ✓`);
+  });
+  const box = document.getElementById('splits'), sum = document.getElementById('splitSum');
+  const upd = () => { const rows = box.querySelectorAll('.splitrow'); const t = [...rows].reduce((s,r)=>s+num(r.querySelector('input').value||0),0);
+    rows.forEach(r=>r.querySelector('[data-splitdel]').hidden = rows.length<2);
+    const rest = Math.round((owed-t)*100)/100;
+    sum.innerHTML = rows.length>1 || t!==owed ? `Σύνολο <b>${fmt(t)}</b> · ${rest>0?`θα χρωστάει ακόμα <b style="color:var(--loan)">${fmt(rest)}</b>`:rest<0?`<b style="color:var(--neg)">πάνω από αυτά που χρωστάει</b>`:'εξοφλείται ✓'}` : ''; };
+  const sheetEl = box.closest('form');
+  sheetEl.addEventListener('input', upd);
+  sheetEl.addEventListener('click', e=>{
+    if (e.target.closest('[data-splitadd]')){ const rows = box.querySelectorAll('.splitrow'); const t = [...rows].reduce((s,r)=>s+num(r.querySelector('input').value||0),0);
+      const rest = Math.max(0, Math.round((owed-t)*100)/100);
+      const other = S.accounts.find(a=>![...box.querySelectorAll('select')].some(sl=>sl.value===a.id))?.id;
+      if (!rest && rows.length===1){ const half = Math.round(owed/2*100)/100; rows[0].querySelector('input').value = dec(half); box.insertAdjacentHTML('beforeend', row(dec(Math.round((owed-half)*100)/100), other)); }
+      else box.insertAdjacentHTML('beforeend', row(rest?dec(rest):'', other));
+      upd(); box.lastElementChild.querySelector('input').focus(); }
+    const del = e.target.closest('[data-splitdel]'); if (del){ del.closest('.splitrow').remove(); upd(); }
+    if (e.target.closest('[data-splitall]')){ box.innerHTML = row(dec(owed), l.accountId); upd(); }
+  });
+  upd();
 }
-function repayLoan(l, amount, accountId, date){
+function repayLoan(l, amount, accountId, date, quiet){
   const id = uid(); S.tx.push({id, created:Date.now(), type:'income', amount, accountId: accountId||l.accountId, toAccountId:'', place:l.place||'', category:'Επιστροφή', emoji:'', loanId:l.id, date: date||today(), note:''});
-  flashId = id; save(); const left = loanLeft(l);
+  flashId = id; if (quiet) return id; save(); const left = loanLeft(l);
   toast(left>0 ? `+${fmt(amount)} · ${l.place||''} χρωστάει ακόμα ${fmt(left)}` : `${l.place||'Τα δανεικά'}: εξοφλήθηκε ✓`); return id;
 }
 function subMonthly(s){ return s.cycle==='yearly' ? s.amount/12 : s.amount; }
@@ -1163,6 +1202,10 @@ function loansCard(){
 }
 /* ---------- Τι νέο (bell) ---------- */
 const CHANGELOG = [
+  {id:12, date:'2026-12-12', title:'Επιστροφή δανεικών σε κομμάτια', items:[
+    'Πατώντας «Επιστροφή» γράφεις ακριβώς πόσα σου έδωσε και σε ποιον λογαριασμό μπήκαν.',
+    'Αν σου τα έδωσε μοιρασμένα (π.χ. 60€ μετρητά και 40€ στην τράπεζα), πάτα «Κάποια αλλιώς» και βάλε και τα δύο.',
+    'Μετράει όλα όσα σου χρωστάει το ίδιο άτομο μαζί, από τα πιο παλιά.']},
   {id:11, date:'2026-11-28', title:'Έσοδα ανά κατηγορία, παλιά δανεικά και καμπανάκι', items:[
     'Στην αρχική βλέπεις πλέον δίπλα-δίπλα «Πού ξόδεψα» και «Από πού ήρθαν» τα λεφτά του μήνα.',
     'Δανεικά από πριν την εφαρμογή: τσέκαρε «Παλιά δανεικά» και μετράνε σε αυτά που σου χρωστάνε χωρίς να αφαιρεθούν από τα λεφτά σου. Και από το chat: «παλιά δανεικά 70 θείος».',
