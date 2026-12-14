@@ -701,7 +701,7 @@ const CATS = [
 const INCOME_CATS = [['Μισθός','💶'],['Project / Πελάτης','💻'],['Freelance','🧾'],['Επιστροφή','↩️'],['Άλλο','💰']];
 const OTHER_EMOJIS = ['📌','🧾','🔧','🚗','🅿️','🐶','💇','👕','🎮','📚','📱','💻','🏋️','🧴','🍺','🎟️','🎂','🚬','🧸','🌿','💰','🪙','🏦','🤝'];
 const NOTE_EMOJIS = ['🌐','💻','📈','🧾','🏠','🚗','🎓','✈️','🎁','💡','🛠️','📦'];
-const catIcon = (c) => { const u = (S.cats||[]).find(x=>x.name===c); if (u) return u.emoji; return (CATS.find(x=>x[0]===c)||INCOME_CATS.find(x=>x[0]===c)||[0,'📌'])[1]; };
+const catIcon = (c) => { if (c==='Δανεικά') return '🤝'; const u = (S.cats||[]).find(x=>x.name===c); if (u) return u.emoji; return (CATS.find(x=>x[0]===c)||INCOME_CATS.find(x=>x[0]===c)||[0,'📌'])[1]; };
 // built-ins + your own presets, "Άλλο" always last
 function catList(kind){ const base = kind==='income' ? INCOME_CATS : CATS; const own = (S.cats||[]).filter(c=>c.kind===kind).map(c=>[c.name, c.emoji, c.id]);
   return [...base.filter(c=>c[0]!=='Άλλο'), ...own, base.find(c=>c[0]==='Άλλο')]; }
@@ -972,7 +972,7 @@ function balance(accId){
 }
 const total = () => Math.round(S.accounts.reduce((s,a)=>s+balance(a.id),0)*100)/100;
 const monthKey = (s) => s.slice(0,7);
-const isLoanish = t => !!t.loan; // repayments (loanId) count as income under 'Επιστροφή'
+const isLoanish = t => !!(t.loan && t.opening); // lending counts as an expense ('Δανεικά'), repayments as income ('Επιστροφή'); only pre-app loans stay out
 function monthSum(type, mk){ return S.tx.filter(t=>t.type===type && !isLoanish(t) && monthKey(t.date)===mk).reduce((s,t)=>s+t.amount,0); }
 // money you lent and haven't got back yet
 const loanBack = l => S.tx.reduce((s,t)=> t.loanParts ? s+(t.loanParts[l.id]||0) : t.loanId===l.id ? s+t.amount : s, 0);
@@ -1838,7 +1838,7 @@ function formTx(t, opts={}){
     return `<h2>${isNew?'Νέα κίνηση':'Επεξεργασία κίνησης'}</h2>
     <div class="seg" style="margin-bottom:14px">${[['expense','Έξοδο'],['income','Έσοδο'],['transfer','Μεταφορά'],['loan','Δανεικά']].map(([k,l])=>`<button type="button" class="${type===k?'on':''}" data-ttype="${k}">${l}</button>`).join('')}</div>
     <div class="field"><label>Ποσό (€)</label><input class="inp amount-inp" name="amount" inputmode="decimal" required placeholder="0,00" value="${t.amount}" autofocus></div>
-    ${type==='loan'?`<p class="hint" style="margin:-4px 0 12px;color:var(--loan)">Φεύγουν από τον λογαριασμό σου, αλλά φαίνονται δίπλα στο σύνολο σαν (+…) μέχρι να σου τα επιστρέψουν. Δεν μετράνε στα έξοδα του μήνα.</p>
+    ${type==='loan'?`<p class="hint" style="margin:-4px 0 12px;color:var(--loan)">Φεύγουν από τον λογαριασμό σου και μετράνε στα έξοδα του μήνα (κατηγορία «Δανεικά»). Φαίνονται δίπλα στο σύνολο σαν (+…) μέχρι να σου τα επιστρέψουν, και η επιστροφή μετράει στα έσοδα.</p>
     <div class="field"><label>Σε ποιον τα έδωσες</label><input class="inp" name="place" value="${esc(t.place)}" placeholder="π.χ. Μαμά, Θείος Γιώργος" required list="people"></div>
     <label class="oldchk"><input type="checkbox" name="opening" ${t.opening?'checked':''}><span><b>Παλιά δανεικά, από πριν την εφαρμογή</b><small>Μετράνε σε αυτά που σου χρωστάνε, αλλά δεν αφαιρούνται από τα λεφτά σου (τα είχες ήδη δώσει).</small></span></label>
     <datalist id="people">${[...new Set(S.tx.filter(x=>x.loan).map(x=>x.place).filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`:''}
