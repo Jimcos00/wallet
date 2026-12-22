@@ -19,8 +19,11 @@ const money = (a, cur) => new Intl.NumberFormat('el-GR',{style:'currency',curren
 const dm = (s) => s.slice(8,10)+'/'+s.slice(5,7);
 const api = async (path) => { const r = await fetch('https://api.github.com'+path, {headers:H}); return r.ok ? r.json() : null; };
 async function all(path){ const out = []; for (let page=1; page<20; page++){ const l = await api(path+(path.includes('?')?'&':'?')+'per_page=100&page='+page); if (!Array.isArray(l) || !l.length) break; out.push(...l); if (l.length<100) break; } return out; }
-const own = (await all(`/users/${OWNER}/gists`)).filter(x=>x.description===DESC);
+const mine = await all(`/users/${OWNER}/gists`);
+console.log('public gists:', mine.length);
+const own = mine.filter(x=>x.description===DESC);
 const hub = own.length ? own[own.length-1] : null;   // oldest one: other people fork it
+console.log('reminder gists of', OWNER + ':', own.length);
 // publish the public halves so other people's apps only need "Enable" + "Allow"
 const rsaPub = crypto.createPublicKey(PUSH_RSA_KEY).export({type:'spki', format:'der'}).toString('base64');
 const pub = JSON.stringify({vapid:VAPID_PUBLIC, rsa:rsaPub, hub: hub ? hub.id : null}, null, 1)+'\n';
