@@ -25,8 +25,8 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
-          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC || secrets.VALID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE || secrets.VALID_PRIVATE }}
           PUSH_RSA_KEY: ${{ secrets.PUSH_RSA_KEY }}
           TEST: ${{ inputs.test }}
           EVENT: ${{ github.event_name }}
