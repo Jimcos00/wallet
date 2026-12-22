@@ -896,8 +896,7 @@ const Sync = (() => {
 })();
 const Notif = (() => {
   const K = 'spyr.notif.v1';
-  const VAPID = 'BK1zxJvwv6qXkzmWozMeZwsfzs1nJjOvHQb2i4kqSdeiKHjFD96V1beqPxQvTG_1_2Nt9zRnE1SOFdwkqAq_wOo';
-  const RSA = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl8UIGqtb6oX1eKTd/zOkBw/FTg/XmSG0jPRMZFJo/rElA+IUdoOIEbsImAAAUovUca3+SjU+ZCXq3LFT0uIp10wYYqOr7f/4zaZo2vo3Kb5xP9V01jUIljKZOGmgXpASPbOxTCQYHQuj9RRjPIML9qrASbjaOcdI4Xn+cKC/zdGEpUSKrHbL6596Cx3ZCL+Cyl/yBI6cc65+XVPSKD/QywZEGT8ySJ1C/qdvOk/6ZOEtvVoNCI6lwD668Fd7zJM3O3OyUEKNmXbmdttf6DPdk5TNCP2J2UEt6UPiNvzj9aebFN7obJY9J4FlHwCQzFfd/3eUT4pzvmOPOcgxcGGlRwIDAQAB';
+  const keys = () => (S.settings && S.settings.pushKeys) || null;
   let st = {}; try { st = JSON.parse(localStorage.getItem(K)) || {}; } catch(e){}
   const sv = () => { try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){} };
   const b64 = (buf) => { const u = new Uint8Array(buf); let s=''; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
@@ -916,7 +915,7 @@ const Notif = (() => {
     return out.sort((a,b)=>a.d.localeCompare(b.d));
   }
   async function seal(obj){
-    const pub = await crypto.subtle.importKey('spki', fromB64(RSA), {name:'RSA-OAEP', hash:'SHA-256'}, false, ['encrypt']);
+    const pub = await crypto.subtle.importKey('spki', fromB64(keys().rsa), {name:'RSA-OAEP', hash:'SHA-256'}, false, ['encrypt']);
     const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
     const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
@@ -935,16 +934,27 @@ const Notif = (() => {
     st.last = h; sv();
   }
   return {
-    get on(){ return !!st.on; }, supported, ios, standalone, plan,
+    get on(){ return !!st.on; }, get ready(){ return !!keys(); }, supported, ios, standalone, plan,
+    // one-time: keys made on this device; public halves sync via settings, private halves go only into GitHub Secrets
+    async genKeys(){
+      const pem = (buf) => '-----BEGIN PRIVATE KEY-----\n' + b64(buf).match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----';
+      const u64 = (u8) => b64(u8).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      const ec = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign']);
+      const jwk = await crypto.subtle.exportKey('jwk', ec.privateKey);
+      const vapid = u64(new Uint8Array(await crypto.subtle.exportKey('raw', ec.publicKey)));
+      const rsa = await crypto.subtle.generateKey({name:'RSA-OAEP', modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:'SHA-256'}, true, ['encrypt','decrypt']);
+      return { pub:{vapid, rsa:b64(await crypto.subtle.exportKey('spki', rsa.publicKey))}, secrets:[['VAPID_PUBLIC', vapid], ['VAPID_PRIVATE', jwk.d], ['PUSH_RSA_KEY', pem(await crypto.subtle.exportKey('pkcs8', rsa.privateKey))]] };
+    },
     schedule(){ if (!st.on) return; clearTimeout(timer); timer = setTimeout(()=>upload().catch(()=>{}), 4000); },
     async enable(){
       if (!Sync.on) throw new Error('Πρώτα σύνδεσε τον συγχρονισμό ☁️ (εκεί αποθηκεύεται η υπενθύμιση)');
       if (!supported()) throw new Error(ios && !standalone ? 'Στο iPhone πρώτα πρόσθεσε την εφαρμογή στην αρχική οθόνη (Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας) και άνοιξέ την από εκεί' : 'Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις');
+      if (!keys()) throw new Error('setup');
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('Δεν δόθηκε άδεια για ειδοποιήσεις. Άνοιξέ την από τις ρυθμίσεις του browser.');
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:fromB64(VAPID)});
+      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:fromB64(keys().vapid)});
       st.dev = st.dev || Math.random().toString(36).slice(2,10);
       st.on = true; sv();
       await upload(true);
@@ -970,11 +980,27 @@ function formNotif(){
     <div class="actions">${on?'<button type="button" class="btn ghost" data-ntest>Δοκιμή</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
   const err = sheet.querySelector('#nErr');
   const b = sheet.querySelector('[data-non]');
-  if (b) b.onclick = async ()=>{ b.disabled = true; err.textContent = ''; try { await Notif.enable(); toast('Οι ειδοποιήσεις ενεργοποιήθηκαν 🔔'); closeModal(); render(); } catch(e){ err.textContent = e.message; b.disabled = false; } };
+  if (b) b.onclick = async ()=>{ b.disabled = true; err.textContent = ''; try { await Notif.enable(); toast('Οι ειδοποιήσεις ενεργοποιήθηκαν 🔔'); closeModal(); render(); } catch(e){ if (e.message==='setup'){ formNotifSetup(); return; } err.textContent = e.message; b.disabled = false; } };
   const o = sheet.querySelector('[data-noff]');
   if (o) o.onclick = async ()=>{ await Notif.disable(); toast('Οι ειδοποιήσεις απενεργοποιήθηκαν'); closeModal(); render(); };
   const t = sheet.querySelector('[data-ntest]');
   if (t) t.onclick = ()=> Notif.test().catch(e=>{ err.textContent = e.message; });
+}
+async function formNotifSetup(){
+  const k = await Notif.genKeys();
+  openModal(`<h2>Μια φορά μόνο: 3 κλειδιά στο GitHub</h2>
+    <p class="muted" style="font-size:13px;line-height:1.6;margin:0 0 10px">Τα κλειδιά φτιάχτηκαν τώρα σε αυτή τη συσκευή και δεν τα βλέπει κανείς άλλος. Τα βάζεις μία φορά στα Secrets του repo, ώστε η καθημερινή υπενθύμιση να μπορεί να στέλνει ειδοποιήσεις. Μετά δεν τα ξαναχρειάζεσαι.</p>
+    <ol class="muted" style="font-size:13px;line-height:1.7;padding-left:18px;margin:0 0 12px">
+      <li>Άνοιξε <a href="https://github.com/Jimcos00/wallet/settings/secrets/actions/new" target="_blank" rel="noopener" style="color:var(--accent-2)">αυτό το link</a>.</li>
+      <li>Για καθένα από τα 3: στο <b>Name</b> βάλε το όνομα, πάτα «Αντιγραφή» και επικόλλησε στο <b>Secret</b>, μετά <b>Add secret</b>. Ξανανοίγεις το link για το επόμενο.</li>
+    </ol>
+    ${k.secrets.map(([n,v],i)=>`<div class="glass" style="padding:10px 12px;border-radius:14px;margin-bottom:8px;display:flex;align-items:center;gap:10px"><code style="flex:1;font-weight:800">${n}</code><button type="button" class="btn sm" data-cpy="${i}">Αντιγραφή</button></div>`).join('')}
+    <p class="hint">Μην κλείσεις αυτό το παράθυρο πριν βάλεις και τα 3. Αν το κλείσεις, ξαναπάτα Ενεργοποίηση και φτιάχνονται καινούρια.</p>
+    <div class="actions"><button type="button" class="btn ghost" onclick="closeModal()">Άκυρο</button><button class="btn primary">Τα έβαλα και τα 3</button></div>`,
+    ()=>{ S.settings.pushKeys = k.pub; save(); toast('Έτοιμο! Τώρα πάτα Ενεργοποίηση'); setTimeout(formNotif, 350); });
+  sheet.querySelectorAll('[data-cpy]').forEach(btn => btn.onclick = async ()=>{
+    try { await navigator.clipboard.writeText(k.secrets[+btn.dataset.cpy][1]); btn.textContent = '✓ Αντιγράφηκε'; } catch(e){ toast('Δεν έγινε αντιγραφή'); }
+  });
 }
 function updateApp(){
   let n = 0; try { n = +sessionStorage.getItem('spyr.upd')||0; } catch(e){}
@@ -1417,7 +1443,7 @@ function loansCard(){
 /* ---------- Τι νέο (bell) ---------- */
 const CHANGELOG = [
   {id:15, date:'2026-12-22', title:'Ειδοποίηση μια μέρα πριν από κάθε χρέωση', items:[
-    'Στις Συνδρομές πάτα «🔕 Ειδοποιήσεις» → Ενεργοποίηση. Το κάνεις σε κάθε συσκευή που θέλεις να ειδοποιείται.',
+    'Στις Συνδρομές πάτα «🔕 Ειδοποιήσεις» → Ενεργοποίηση. Την πρώτη φορά βάζεις 3 κλειδιά στο GitHub (σου δείχνει πώς), μετά απλώς ενεργοποιείς σε κάθε συσκευή.',
     'Την προηγούμενη μέρα, γύρω στις 9 το πρωί, έρχεται π.χ. «Αύριο χρέωση: Netflix · 12,99 €», ακόμα κι αν η εφαρμογή είναι κλειστή.',
     'Στο iPhone δουλεύει μόνο αν έχεις προσθέσει την εφαρμογή στην αρχική οθόνη.']},
   {id:14, date:'2026-12-12', title:'Τα projects περνάνε σε όλες τις συσκευές', items:[
