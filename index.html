@@ -1003,7 +1003,7 @@ function formNotif(){
     ${!Sync.on?'<p class="hint" style="color:var(--neg)">Χρειάζεται πρώτα συγχρονισμός ☁️.</p>':''}
     ${S.settings.pushKeys && !Notif.shared?'<button type="button" class="linkbtn" data-nkeys style="font-size:12px">Ξαναφτιάξε τα 3 κλειδιά του GitHub</button>':''}
     <p class="hint" id="nErr" style="color:var(--neg)"></p>
-    <div class="actions">${on?'<button type="button" class="btn ghost" data-ntest>Δοκιμή</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
+    <div class="actions">${on?'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
   const err = sheet.querySelector('#nErr');
   const b = sheet.querySelector('[data-non]');
   if (b) b.onclick = async ()=>{ b.disabled = true; err.textContent = ''; try { await Notif.enable(); toast('Οι ειδοποιήσεις ενεργοποιήθηκαν 🔔'); closeModal(); render(); } catch(e){ if (e.message==='setup'){ formNotifSetup(); return; } err.textContent = e.message; b.disabled = false; } };
