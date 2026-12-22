@@ -176,7 +176,8 @@ textarea.inp{resize:vertical;line-height:1.5}
 .c-up{grid-column:span 4}
 .c-loans{grid-column:1/-1}
 .bigrow{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.loanamt{color:var(--loan);font-weight:800;font-size:clamp(16px,1.7vw,21px);font-variant-numeric:tabular-nums;cursor:pointer;text-shadow:0 0 18px rgba(255,173,92,.35);animation:rise .8s var(--ease) .3s both}
+.loanamt{color:var(--loan);font-weight:800;font-size:clamp(16px,1.7vw,21px);font-variant-numeric:tabular-nums;cursor:pointer;text-shadow:0 0 18px rgba(255,173,92,.35);}
+main.enter .loanamt:not(.sm){animation:rise .8s var(--ease) .3s both}
 .loanamt.sm{font-size:12.5px;padding:3px 10px;border-radius:999px;background:rgba(255,173,92,.14);text-shadow:none;animation:none}
 .loans{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}
 .loan{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid var(--line-soft)}
