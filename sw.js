@@ -1,4 +1,4 @@
-const C='wallet-v33';
+const C='wallet-v34';
 const CORE=['./','./index.html','./manifest.webmanifest','./icons/favicon.svg','./icons/icon-192.png','./favicon.ico','./jszip.min.js'];
 try { importScripts('./jszip.min.js'); } catch(e) {}
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE.map(u=>new Request(u,{cache:'reload'})))).catch(()=>{}));self.skipWaiting();});
@@ -80,3 +80,12 @@ async function serveZip(u, i){
   }
   return new Response(await s.files.get(name).async('blob'),{status,headers});
 }
+self.addEventListener('push',e=>{
+  let d={}; try{ d=e.data?e.data.json():{}; }catch(x){ d={body:e.data&&e.data.text()}; }
+  e.waitUntil(self.registration.showNotification(d.title||'SP Wallet',{body:d.body||'',icon:'icons/icon-192.png',badge:'icons/icon-192.png',tag:d.tag||'sp',data:{url:d.url||'./#subs'}}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  const url=new URL((e.notification.data&&e.notification.data.url)||'./',self.registration.scope).href;
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(l=>{ for(const c of l){ if('focus' in c) return c.focus(); } return clients.openWindow(url); }));
+});

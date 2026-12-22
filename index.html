@@ -730,7 +730,7 @@ function stamp(){
   const sj = recJson(S.settings); if (snap.get('settings')!==sj){ S.settings._u = now; snap.set('settings', sj); }
 }
 function persist(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('Δεν αποθηκεύτηκε (storage)'); } }
-function save(){ S.appVer = Math.max(S.appVer||0, APP_VER); stamp(); persist(); Sync.schedule(); }
+function save(){ S.appVer = Math.max(S.appVer||0, APP_VER); stamp(); persist(); Sync.schedule(); Notif.schedule(); }
 function mergeStates(a, b){
   const out = blank(); out.deleted = Object.assign({}, b.deleted||{});
   for (const [k,t] of Object.entries(a.deleted||{})) out.deleted[k] = Math.max(t, out.deleted[k]||0);
@@ -819,6 +819,21 @@ const Sync = (() => {
     get on(){ return !!cfg.gistId; }, get state(){ return state; }, get msg(){ return msg; }, get last(){ return cfg.last; },
     paint, run,
     schedule(){ if (!cfg.gistId) return; clearTimeout(timer); state = 'busy'; paint(); timer = setTimeout(run, 1500); },
+    // reminders for push notifications: RSA-sealed file in a separate gist that only the daily notifier can read
+    async pushPut(name, content, retry=true){
+      if (!cfg.gistId) throw new Error('Πρώτα σύνδεσε τον συγχρονισμό ☁️');
+      const NDESC = 'SP Wallet reminders (encrypted)';
+      let id = cfg.pushGist;
+      if (!id){ const g = (await gh('/gists?per_page=100')).find(x=>x.description===NDESC); id = g && g.id; }
+      if (!id){
+        if (content==null) return;
+        id = (await gh('/gists', {method:'POST', body:JSON.stringify({description:NDESC, public:true, files:{[name]:{content}}})})).id;
+        cfg.pushGist = id; saveCfg(); return;
+      }
+      cfg.pushGist = id; saveCfg();
+      try { await gh('/gists/'+id, {method:'PATCH', body:JSON.stringify({files:{[name]: content==null ? null : {content}}})}); }
+      catch(e){ if (!retry || !/Δεν βρέθηκε/.test(e.message)) throw e; delete cfg.pushGist; saveCfg(); return this.pushPut(name, content, false); }
+    },
     async connect(token, pass){
       token = token.trim(); if (!token || !pass) throw new Error('Συμπλήρωσε token και κωδικό');
       const list = await gh('/gists?per_page=100', {}, token);
@@ -879,6 +894,88 @@ const Sync = (() => {
     disconnect(){ cfg = {}; try { localStorage.removeItem(CFG_KEY); } catch(e){} state = 'off'; paint(); }
   };
 })();
+const Notif = (() => {
+  const K = 'spyr.notif.v1';
+  const VAPID = 'BK1zxJvwv6qXkzmWozMeZwsfzs1nJjOvHQb2i4kqSdeiKHjFD96V1beqPxQvTG_1_2Nt9zRnE1SOFdwkqAq_wOo';
+  const RSA = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl8UIGqtb6oX1eKTd/zOkBw/FTg/XmSG0jPRMZFJo/rElA+IUdoOIEbsImAAAUovUca3+SjU+ZCXq3LFT0uIp10wYYqOr7f/4zaZo2vo3Kb5xP9V01jUIljKZOGmgXpASPbOxTCQYHQuj9RRjPIML9qrASbjaOcdI4Xn+cKC/zdGEpUSKrHbL6596Cx3ZCL+Cyl/yBI6cc65+XVPSKD/QywZEGT8ySJ1C/qdvOk/6ZOEtvVoNCI6lwD668Fd7zJM3O3OyUEKNmXbmdttf6DPdk5TNCP2J2UEt6UPiNvzj9aebFN7obJY9J4FlHwCQzFfd/3eUT4pzvmOPOcgxcGGlRwIDAQAB';
+  let st = {}; try { st = JSON.parse(localStorage.getItem(K)) || {}; } catch(e){}
+  const sv = () => { try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){} };
+  const b64 = (buf) => { const u = new Uint8Array(buf); let s=''; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
+  const fromB64 = (s) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((s.length+3)%4)), c=>c.charCodeAt(0));
+  let timer = null;
+  const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function plan(){
+    const out = [], end = ymd(new Date(Date.now()+62*864e5));
+    for (const s of S.subs){
+      if (!s.active || !s.next) continue;
+      let d = s.next, g = 0;
+      while (d <= end && g++ < 40){ out.push({d, n:s.name, a:s.amount}); d = addMonths(d, s.cycle==='yearly'?12:1, s.day || Number(d.slice(8,10))); }
+    }
+    return out.sort((a,b)=>a.d.localeCompare(b.d));
+  }
+  async function seal(obj){
+    const pub = await crypto.subtle.importKey('spki', fromB64(RSA), {name:'RSA-OAEP', hash:'SHA-256'}, false, ['encrypt']);
+    const raw = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+    const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
+    const k = await crypto.subtle.encrypt({name:'RSA-OAEP'}, pub, raw);
+    return JSON.stringify({v:1, k:b64(k), iv:b64(iv), ct:b64(ct)});
+  }
+  async function getSub(){ const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+  async function upload(force){
+    if (!st.on || !Sync.on) return;
+    const sub = await getSub();
+    if (!sub){ st.on = false; sv(); return; }
+    const body = {sub:sub.toJSON(), plan:plan(), cur:S.settings.currency||'EUR', tz:Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Athens'};
+    const h = JSON.stringify(body);
+    if (!force && h === st.last) return;
+    await Sync.pushPut('dev-'+st.dev+'.json', await seal(body));
+    st.last = h; sv();
+  }
+  return {
+    get on(){ return !!st.on; }, supported, ios, standalone, plan,
+    schedule(){ if (!st.on) return; clearTimeout(timer); timer = setTimeout(()=>upload().catch(()=>{}), 4000); },
+    async enable(){
+      if (!Sync.on) throw new Error('Πρώτα σύνδεσε τον συγχρονισμό ☁️ (εκεί αποθηκεύεται η υπενθύμιση)');
+      if (!supported()) throw new Error(ios && !standalone ? 'Στο iPhone πρώτα πρόσθεσε την εφαρμογή στην αρχική οθόνη (Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας) και άνοιξέ την από εκεί' : 'Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Δεν δόθηκε άδεια για ειδοποιήσεις. Άνοιξέ την από τις ρυθμίσεις του browser.');
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:fromB64(VAPID)});
+      st.dev = st.dev || Math.random().toString(36).slice(2,10);
+      st.on = true; sv();
+      await upload(true);
+    },
+    async disable(){
+      st.on = false; st.last = ''; sv();
+      try { const s = await getSub(); if (s) await s.unsubscribe(); } catch(e){}
+      if (st.dev) await Sync.pushPut('dev-'+st.dev+'.json', null).catch(()=>{});
+    },
+    async test(){ const reg = await navigator.serviceWorker.ready; await reg.showNotification('SP Wallet', {body:'Έτσι θα φαίνεται η υπενθύμιση για τις χρεώσεις σου 🔔', icon:'icons/icon-192.png', badge:'icons/icon-192.png', tag:'test'}); }
+  };
+})();
+function formNotif(){
+  const up = Notif.plan().slice(0,4);
+  const on = Notif.on;
+  openModal(`<h2>Ειδοποιήσεις χρεώσεων</h2>
+    <p class="muted" style="font-size:13px;line-height:1.6;margin:0 0 12px">Μια μέρα πριν από κάθε αυτόματη χρέωση σου έρχεται ειδοποίηση στη συσκευή, π.χ. <b>«Αύριο χρέωση: Netflix · 12,99 €»</b>, ακόμα κι όταν η εφαρμογή είναι κλειστή. Έρχεται γύρω στις 9 το πρωί.</p>
+    <div class="glass" style="padding:14px 16px;border-radius:18px;margin-bottom:12px"><b>${on?'🔔 Ενεργές σε αυτή τη συσκευή':'🔕 Ανενεργές σε αυτή τη συσκευή'}</b>
+      ${up.length?`<p class="hint" style="margin-top:8px">Επόμενες: ${up.map(p=>esc(p.n)+' '+fmtDate(p.d)).join(' · ')}</p>`:''}</div>
+    ${Notif.ios && !Notif.standalone?'<p class="hint">Στο iPhone δουλεύει μόνο αν έχεις προσθέσει την εφαρμογή στην αρχική οθόνη και την ανοίξεις από εκεί.</p>':''}
+    ${!Sync.on?'<p class="hint" style="color:var(--neg)">Χρειάζεται πρώτα συγχρονισμός ☁️.</p>':''}
+    <p class="hint" id="nErr" style="color:var(--neg)"></p>
+    <div class="actions">${on?'<button type="button" class="btn ghost" data-ntest>Δοκιμή</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
+  const err = sheet.querySelector('#nErr');
+  const b = sheet.querySelector('[data-non]');
+  if (b) b.onclick = async ()=>{ b.disabled = true; err.textContent = ''; try { await Notif.enable(); toast('Οι ειδοποιήσεις ενεργοποιήθηκαν 🔔'); closeModal(); render(); } catch(e){ err.textContent = e.message; b.disabled = false; } };
+  const o = sheet.querySelector('[data-noff]');
+  if (o) o.onclick = async ()=>{ await Notif.disable(); toast('Οι ειδοποιήσεις απενεργοποιήθηκαν'); closeModal(); render(); };
+  const t = sheet.querySelector('[data-ntest]');
+  if (t) t.onclick = ()=> Notif.test().catch(e=>{ err.textContent = e.message; });
+}
 function updateApp(){
   let n = 0; try { n = +sessionStorage.getItem('spyr.upd')||0; } catch(e){}
   if (n >= 2){ toast('Υπάρχει νέα έκδοση: κλείσε και άνοιξε ξανά την εφαρμογή'); return; }
@@ -1319,6 +1416,10 @@ function loansCard(){
 }
 /* ---------- Τι νέο (bell) ---------- */
 const CHANGELOG = [
+  {id:15, date:'2026-12-22', title:'Ειδοποίηση μια μέρα πριν από κάθε χρέωση', items:[
+    'Στις Συνδρομές πάτα «🔕 Ειδοποιήσεις» → Ενεργοποίηση. Το κάνεις σε κάθε συσκευή που θέλεις να ειδοποιείται.',
+    'Την προηγούμενη μέρα, γύρω στις 9 το πρωί, έρχεται π.χ. «Αύριο χρέωση: Netflix · 12,99 €», ακόμα κι αν η εφαρμογή είναι κλειστή.',
+    'Στο iPhone δουλεύει μόνο αν έχεις προσθέσει την εφαρμογή στην αρχική οθόνη.']},
   {id:14, date:'2026-12-12', title:'Τα projects περνάνε σε όλες τις συσκευές', items:[
     'Αν έχεις ενεργό τον συγχρονισμό ☁️, κάθε zip στα Projects ανεβαίνει κρυπτογραφημένο και εμφανίζεται μόνο του στο λάπτοπ και στο κινητό.',
     'Αλλαγές (νέα έκδοση zip, όνομα, σημειώσεις, διαγραφή) περνάνε κι αυτές παντού.',
@@ -1447,7 +1548,7 @@ document.addEventListener('click', e=>{ const b = e.target.closest('[data-subsor
 function vSubs(){
   const act = S.subs.filter(s=>s.active);
   const m = act.reduce((s,x)=>s+subMonthly(x),0);
-  return `<div class="top rise"><div><h1>Συνδρομές</h1><p>${fmt(m)} / μήνα · ${fmt(m*12)} / χρόνο · χρεώνονται αυτόματα στην ημερομηνία τους</p></div><button class="btn primary" data-act="newSub">${svg('plus')}Νέα συνδρομή</button></div>
+  return `<div class="top rise"><div><h1>Συνδρομές</h1><p>${fmt(m)} / μήνα · ${fmt(m*12)} / χρόνο · χρεώνονται αυτόματα στην ημερομηνία τους</p></div><div class="row" style="gap:8px"><button class="btn" data-act="subNotif" title="Ειδοποιήσεις μια μέρα πριν">${Notif.on?'🔔':'🔕'} Ειδοποιήσεις</button><button class="btn primary" data-act="newSub">${svg('plus')}Νέα συνδρομή</button></div></div>
   <div class="glass card rise">${S.subs.length>1?`<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px"><small class="muted" style="font-weight:700">Ταξινόμηση</small><div class="seg">${SUB_SORTS.map(([k,l])=>`<button type="button" class="${subSort===k?'on':''}" data-subsort="${k}">${l}</button>`).join('')}</div></div>`:''}<div class="list">
   ${S.subs.length?[...S.subs].sort((a,b)=>(b.active-a.active)||subCmp(a,b)).map(s=>`<div class="li" style="${s.active?'':'opacity:.55'}">${badge(brandFor(s.name)||{bg:'rgba(255,255,255,.15)',fg:'#fff',icon:'repeat'})}
     <div class="t"><b>${esc(s.name)}</b><small>${s.active?'Επόμενη: '+fmtDate(s.next):'Σε παύση'} · ${s.cycle==='yearly'?'ετήσια':'μηνιαία'} · ${esc(accById(s.accountId)?.name||'—')}</small></div>
@@ -2567,6 +2668,7 @@ document.addEventListener('click', e=>{
     newAcc:()=>formAcc(), editAcc:()=>formAcc(accById(id)), quickstart,
     newSub:()=>formSub(), editSub:()=>formSub(S.subs.find(s=>s.id===id)), delSub:()=>delSub(id),
     repay:()=>{ const l = S.tx.find(x=>x.id===id); if (l) formRepay(l); },
+    subNotif:()=>formNotif(),
     toggleSub:()=>{ const s = S.subs.find(x=>x.id===id); s.active = !s.active; if (s.active && s.next < today()){ s.next = today(); } save(); render(); },
     toggleLine:()=>{ const n = note(); const l = n && n.items.find(x=>x.id===id); if (l){ l.done = !l.done; save(); render(); } },
     newEvent:()=>formEvent(null,{date:b.dataset.date||agSel, time:b.dataset.time}), editEvent:()=>formEvent(S.events.find(x=>x.id===id),{date:b.dataset.date}),
@@ -2689,7 +2791,7 @@ function startAscii(){
 }
 function stopAscii(){ if (asciiRaf) cancelAnimationFrame(asciiRaf); asciiRaf = null; }
 
-buildSnap(); applyTheme(); processSubs(); if (mergeRepays()) save(); if (pairPending) setTimeout(()=>formPairJoin(pairPending), 300); else newsBoot(); render(); Sync.paint(); Sync.run();
+buildSnap(); applyTheme(); processSubs(); if (mergeRepays()) save(); if (pairPending) setTimeout(()=>formPairJoin(pairPending), 300); else newsBoot(); render(); Sync.paint(); Sync.run(); Notif.schedule();
 setInterval(()=>{ if (!document.hidden) Sync.run(); }, 45000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
