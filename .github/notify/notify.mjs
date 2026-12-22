@@ -1,5 +1,5 @@
 // Daily: reads RSA-sealed reminder files from the owner's "SP Wallet reminders" gist
-// and sends a web push for every automatic charge due tomorrow.
+// and sends a web push for every automatic charge due tomorrow (also to forks of that gist: other people).
 import { createRequire } from 'node:module';
 const webpush = createRequire(import.meta.url)('web-push');
 import crypto from 'node:crypto';
