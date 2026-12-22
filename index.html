@@ -934,10 +934,20 @@ const Notif = (() => {
     return JSON.stringify({v:1, k:b64(k), iv:b64(iv), ct:b64(ct)});
   }
   async function getSub(){ const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+  const keyOf = (sub) => { try { return b64(sub.options.applicationServerKey).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); } catch(e){ return null; } };
+  async function freshSub(){
+    const reg = await navigator.serviceWorker.ready, want = keys().vapid;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && keyOf(sub) && keyOf(sub) !== want){ await sub.unsubscribe(); sub = null; }
+    return sub || reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:fromB64(want)});
+  }
   async function upload(force){
     if (!st.on || !Sync.on) return;
-    const sub = await getSub();
+    await siteP;
+    if (!keys()) return;
+    let sub = await getSub();
     if (!sub){ st.on = false; sv(); return; }
+    if (keyOf(sub) && keyOf(sub) !== keys().vapid) sub = await freshSub();
     const body = {sub:sub.toJSON(), plan:plan(), cur:S.settings.currency||'EUR', tz:Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Athens'};
     const h = JSON.stringify(body);
     if (!force && h === st.last) return;
@@ -964,9 +974,7 @@ const Notif = (() => {
       if (!keys()) throw new Error('setup');
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('Δεν δόθηκε άδεια για ειδοποιήσεις. Άνοιξέ την από τις ρυθμίσεις του browser.');
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:fromB64(keys().vapid)});
+      await freshSub();
       st.dev = st.dev || Math.random().toString(36).slice(2,10);
       st.on = true; sv();
       await upload(true);
@@ -988,6 +996,7 @@ function formNotif(){
       ${up.length?`<p class="hint" style="margin-top:8px">Επόμενες: ${up.map(p=>esc(p.n)+' '+fmtDate(p.d)).join(' · ')}</p>`:''}</div>
     ${Notif.ios && !Notif.standalone?'<p class="hint">Στο iPhone δουλεύει μόνο αν έχεις προσθέσει την εφαρμογή στην αρχική οθόνη και την ανοίξεις από εκεί.</p>':''}
     ${!Sync.on?'<p class="hint" style="color:var(--neg)">Χρειάζεται πρώτα συγχρονισμός ☁️.</p>':''}
+    ${S.settings.pushKeys?'<button type="button" class="linkbtn" data-nkeys style="font-size:12px">Ξαναφτιάξε τα 3 κλειδιά του GitHub</button>':''}
     <p class="hint" id="nErr" style="color:var(--neg)"></p>
     <div class="actions">${on?'<button type="button" class="btn ghost" data-ntest>Δοκιμή</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
   const err = sheet.querySelector('#nErr');
@@ -995,6 +1004,8 @@ function formNotif(){
   if (b) b.onclick = async ()=>{ b.disabled = true; err.textContent = ''; try { await Notif.enable(); toast('Οι ειδοποιήσεις ενεργοποιήθηκαν 🔔'); closeModal(); render(); } catch(e){ if (e.message==='setup'){ formNotifSetup(); return; } err.textContent = e.message; b.disabled = false; } };
   const o = sheet.querySelector('[data-noff]');
   if (o) o.onclick = async ()=>{ await Notif.disable(); toast('Οι ειδοποιήσεις απενεργοποιήθηκαν'); closeModal(); render(); };
+  const kb = sheet.querySelector('[data-nkeys]');
+  if (kb) kb.onclick = ()=> formNotifSetup();
   const t = sheet.querySelector('[data-ntest]');
   if (t) t.onclick = ()=> Notif.test().catch(e=>{ err.textContent = e.message; });
 }
