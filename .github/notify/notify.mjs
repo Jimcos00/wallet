@@ -5,7 +5,7 @@ const webpush = createRequire(import.meta.url)('web-push');
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 const {OWNER, GH_TOKEN, VAPID_PUBLIC, VAPID_PRIVATE, PUSH_RSA_KEY, TEST, EVENT} = process.env;
-if (!VAPID_PUBLIC || !VAPID_PRIVATE || !PUSH_RSA_KEY){ console.log('Secrets missing, skipping.'); process.exit(0); }
+{ const miss = ['VAPID_PUBLIC','VAPID_PRIVATE','PUSH_RSA_KEY'].filter(n=>!process.env[n]); if (miss.length){ console.log('Secrets missing: '+miss.join(', ')); process.exit(0); } }
 webpush.setVapidDetails('https://jimcos00.github.io/wallet/', VAPID_PUBLIC, VAPID_PRIVATE);
 const H = {Accept:'application/vnd.github+json', ...(GH_TOKEN?{Authorization:'Bearer '+GH_TOKEN}:{})};
 const DESC = 'SP Wallet reminders (encrypted)';
