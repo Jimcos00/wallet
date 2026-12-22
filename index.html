@@ -955,7 +955,7 @@ const Notif = (() => {
     st.last = h; sv();
   }
   return {
-    get on(){ return !!st.on; }, get ready(){ return !!keys(); }, supported, ios, standalone, plan,
+    get on(){ return !!st.on; }, get ready(){ return !!keys(); }, get shared(){ return !!site; }, supported, ios, standalone, plan,
     // one-time: keys made on this device; public halves sync via settings, private halves go only into GitHub Secrets
     async genKeys(){
       const pem = (buf) => '-----BEGIN PRIVATE KEY-----\n' + b64(buf).match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----';
@@ -996,7 +996,7 @@ function formNotif(){
       ${up.length?`<p class="hint" style="margin-top:8px">Επόμενες: ${up.map(p=>esc(p.n)+' '+fmtDate(p.d)).join(' · ')}</p>`:''}</div>
     ${Notif.ios && !Notif.standalone?'<p class="hint">Στο iPhone δουλεύει μόνο αν έχεις προσθέσει την εφαρμογή στην αρχική οθόνη και την ανοίξεις από εκεί.</p>':''}
     ${!Sync.on?'<p class="hint" style="color:var(--neg)">Χρειάζεται πρώτα συγχρονισμός ☁️.</p>':''}
-    ${S.settings.pushKeys?'<button type="button" class="linkbtn" data-nkeys style="font-size:12px">Ξαναφτιάξε τα 3 κλειδιά του GitHub</button>':''}
+    ${S.settings.pushKeys && !Notif.shared?'<button type="button" class="linkbtn" data-nkeys style="font-size:12px">Ξαναφτιάξε τα 3 κλειδιά του GitHub</button>':''}
     <p class="hint" id="nErr" style="color:var(--neg)"></p>
     <div class="actions">${on?'<button type="button" class="btn ghost" data-ntest>Δοκιμή</button><button type="button" class="btn" data-noff>Απενεργοποίηση</button>':'<button type="button" class="btn ghost" onclick="closeModal()">Κλείσιμο</button><button type="button" class="btn primary" data-non>🔔 Ενεργοποίηση</button>'}</div>`, ()=>{});
   const err = sheet.querySelector('#nErr');
