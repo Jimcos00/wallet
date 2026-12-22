@@ -1,8 +1,10 @@
 // Daily: reads RSA-sealed reminder files from the owner's "SP Wallet reminders" gist
 // and sends a web push for every automatic charge due tomorrow.
-import webpush from 'web-push';
+import { createRequire } from 'node:module';
+const webpush = createRequire(import.meta.url)('web-push');
 import crypto from 'node:crypto';
-const {OWNER, GH_TOKEN, VAPID_PUBLIC, VAPID_PRIVATE, PUSH_RSA_KEY, TEST} = process.env;
+import fs from 'node:fs';
+const {OWNER, GH_TOKEN, VAPID_PUBLIC, VAPID_PRIVATE, PUSH_RSA_KEY, TEST, EVENT} = process.env;
 if (!VAPID_PUBLIC || !VAPID_PRIVATE || !PUSH_RSA_KEY){ console.log('Secrets missing, skipping.'); process.exit(0); }
 webpush.setVapidDetails('https://jimcos00.github.io/wallet/', VAPID_PUBLIC, VAPID_PRIVATE);
 const H = {Accept:'application/vnd.github+json', ...(GH_TOKEN?{Authorization:'Bearer '+GH_TOKEN}:{})};
@@ -15,17 +17,29 @@ function open(file){
 }
 const money = (a, cur) => new Intl.NumberFormat('el-GR',{style:'currency',currency:cur||'EUR'}).format(a||0);
 const dm = (s) => s.slice(8,10)+'/'+s.slice(5,7);
-let gists = [], page = 1;
-for (;;){ const r = await fetch(`https://api.github.com/users/${OWNER}/gists?per_page=100&page=${page}`, {headers:H}); const l = await r.json(); if (!Array.isArray(l) || !l.length) break; gists.push(...l); if (l.length<100) break; page++; }
+const api = async (path) => { const r = await fetch('https://api.github.com'+path, {headers:H}); return r.ok ? r.json() : null; };
+async function all(path){ const out = []; for (let page=1; page<20; page++){ const l = await api(path+(path.includes('?')?'&':'?')+'per_page=100&page='+page); if (!Array.isArray(l) || !l.length) break; out.push(...l); if (l.length<100) break; } return out; }
+const own = (await all(`/users/${OWNER}/gists`)).filter(x=>x.description===DESC);
+const hub = own.length ? own[own.length-1] : null;   // oldest one: other people fork it
+// publish the public halves so other people's apps only need "Enable" + "Allow"
+const rsaPub = crypto.createPublicKey(PUSH_RSA_KEY).export({type:'spki', format:'der'}).toString('base64');
+const pub = JSON.stringify({vapid:VAPID_PUBLIC, rsa:rsaPub, hub: hub ? hub.id : null}, null, 1)+'\n';
+const KF = new URL('../../push-keys.json', import.meta.url);
+if (!fs.existsSync(KF) || fs.readFileSync(KF,'utf8') !== pub){ fs.writeFileSync(KF, pub); console.log('push-keys.json updated'); }
+if (EVENT === 'push'){ console.log('keys only'); process.exit(0); }
+const gists = [...own];
+if (hub) for (const f of await all(`/gists/${hub.id}/forks`)){ const g = await api('/gists/'+f.id); if (g) gists.push(g); }
+const seen = new Set();
 let sent = 0;
-for (const g of gists.filter(x=>x.description===DESC)){
+for (const g of gists){
   for (const f of Object.values(g.files)){
     if (!/^dev-.*\.json$/.test(f.filename)) continue;
     let b; try { b = open(await (await fetch(f.raw_url)).text()); } catch(e){ console.log('skip', f.filename, e.message); continue; }
     const tomorrow = new Intl.DateTimeFormat('en-CA',{timeZone:b.tz||'Europe/Athens'}).format(new Date(Date.now()+864e5));
     let due = (b.plan||[]).filter(p=>p.d===tomorrow);
     if (TEST==='true' && !due.length) due = (b.plan||[]).slice(0,1);
-    if (!due.length) continue;
+    if (!due.length || !b.sub || seen.has(b.sub.endpoint)) continue;
+    seen.add(b.sub.endpoint);
     const total = due.reduce((s,p)=>s+(p.a||0),0);
     const msg = due.length===1
       ? {title:`Αύριο χρέωση: ${due[0].n}`, body:`Αυτόματη χρέωση ${money(due[0].a,b.cur)} στις ${dm(due[0].d)}`}

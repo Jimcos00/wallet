@@ -820,19 +820,27 @@ const Sync = (() => {
     paint, run,
     schedule(){ if (!cfg.gistId) return; clearTimeout(timer); state = 'busy'; paint(); timer = setTimeout(run, 1500); },
     // reminders for push notifications: RSA-sealed file in a separate gist that only the daily notifier can read
-    async pushPut(name, content, retry=true){
+    async pushPut(name, content, hub, retry=true){
       if (!cfg.gistId) throw new Error('Πρώτα σύνδεσε τον συγχρονισμό ☁️');
       const NDESC = 'SP Wallet reminders (encrypted)';
       let id = cfg.pushGist;
       if (!id){ const g = (await gh('/gists?per_page=100')).find(x=>x.description===NDESC); id = g && g.id; }
       if (!id){
         if (content==null) return;
-        id = (await gh('/gists', {method:'POST', body:JSON.stringify({description:NDESC, public:true, files:{[name]:{content}}})})).id;
+        let made = null;
+        // other people's devices fork the owner's reminders gist, so the daily notifier finds them through its forks
+        if (hub){ try { made = await gh('/gists/'+hub+'/forks', {method:'POST'}); } catch(e){} }
+        if (made){
+          const files = {}; for (const f of Object.keys(made.files||{})) files[f] = null;
+          files[name] = {content};
+          await gh('/gists/'+made.id, {method:'PATCH', body:JSON.stringify({description:NDESC, files})});
+          id = made.id;
+        } else id = (await gh('/gists', {method:'POST', body:JSON.stringify({description:NDESC, public:true, files:{[name]:{content}}})})).id;
         cfg.pushGist = id; saveCfg(); return;
       }
       cfg.pushGist = id; saveCfg();
       try { await gh('/gists/'+id, {method:'PATCH', body:JSON.stringify({files:{[name]: content==null ? null : {content}}})}); }
-      catch(e){ if (!retry || !/Δεν βρέθηκε/.test(e.message)) throw e; delete cfg.pushGist; saveCfg(); return this.pushPut(name, content, false); }
+      catch(e){ if (!retry || !/Δεν βρέθηκε/.test(e.message)) throw e; delete cfg.pushGist; saveCfg(); return this.pushPut(name, content, hub, false); }
     },
     async connect(token, pass){
       token = token.trim(); if (!token || !pass) throw new Error('Συμπλήρωσε token και κωδικό');
@@ -896,7 +904,10 @@ const Sync = (() => {
 })();
 const Notif = (() => {
   const K = 'spyr.notif.v1';
-  const keys = () => (S.settings && S.settings.pushKeys) || null;
+  // shared public keys published by the daily notifier, so other people only press Enable
+  let site = null;
+  const siteP = fetch('push-keys.json', {cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{ if (j && j.vapid && j.rsa) site = j; }).catch(()=>{});
+  const keys = () => site || (S.settings && S.settings.pushKeys) || null;
   let st = {}; try { st = JSON.parse(localStorage.getItem(K)) || {}; } catch(e){}
   const sv = () => { try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){} };
   const b64 = (buf) => { const u = new Uint8Array(buf); let s=''; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
@@ -930,7 +941,7 @@ const Notif = (() => {
     const body = {sub:sub.toJSON(), plan:plan(), cur:S.settings.currency||'EUR', tz:Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Athens'};
     const h = JSON.stringify(body);
     if (!force && h === st.last) return;
-    await Sync.pushPut('dev-'+st.dev+'.json', await seal(body));
+    await Sync.pushPut('dev-'+st.dev+'.json', await seal(body), site && site.hub);
     st.last = h; sv();
   }
   return {
@@ -949,6 +960,7 @@ const Notif = (() => {
     async enable(){
       if (!Sync.on) throw new Error('Πρώτα σύνδεσε τον συγχρονισμό ☁️ (εκεί αποθηκεύεται η υπενθύμιση)');
       if (!supported()) throw new Error(ios && !standalone ? 'Στο iPhone πρώτα πρόσθεσε την εφαρμογή στην αρχική οθόνη (Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας) και άνοιξέ την από εκεί' : 'Αυτός ο browser δεν υποστηρίζει ειδοποιήσεις');
+      await siteP;
       if (!keys()) throw new Error('setup');
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('Δεν δόθηκε άδεια για ειδοποιήσεις. Άνοιξέ την από τις ρυθμίσεις του browser.');

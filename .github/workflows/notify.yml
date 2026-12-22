@@ -2,6 +2,9 @@ name: Charge reminders
 on:
   schedule:
     - cron: '0 7 * * *'   # ~09:00 Athens
+  push:
+    branches: [main]
+    paths: ['.github/notify/**', '.github/workflows/notify.yml']
   workflow_dispatch:
     inputs:
       test:
@@ -9,7 +12,7 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -26,3 +29,10 @@ jobs:
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           PUSH_RSA_KEY: ${{ secrets.PUSH_RSA_KEY }}
           TEST: ${{ inputs.test }}
+          EVENT: ${{ github.event_name }}
+      - name: Save public keys
+        run: |
+          if [ -n "$(git status --porcelain push-keys.json)" ]; then
+            git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+            git add push-keys.json && git commit -m "Update public notification keys" && git push
+          fi
